@@ -58,12 +58,26 @@ def archives(b):
     return out
 
 
+def _norm(p):
+    """Absolute folder path; on Windows through the file manager's checks (drive letter, no ADS / device names)."""
+    p = str(p or "").strip()
+    if core.IS_WINDOWS:
+        import files
+        if not p:
+            core.fail("Absolute path required: %s" % p)
+        p = files.norm(p)
+        if p == "/":
+            core.fail("Choose a folder on a drive.")
+        return p
+    return os.path.normpath(p) if p else p
+
+
 def _clean(data, existing=None):
     b = dict(existing or {})
     name = str(data.get("name", b.get("name", ""))).strip()
     if not NAME_RE.match(name):
         core.fail("Name 1-40 characters (letter, number, space, . _ -).")
-    sources = [os.path.normpath(str(s).strip()) for s in data.get("sources", b.get("sources", [])) if str(s).strip()]
+    sources = [_norm(s) for s in data.get("sources", b.get("sources", [])) if str(s).strip()]
     include = bool(data.get("include_lapios", b.get("include_lapios", True)))
     if not sources and not include:
         core.fail("Specify at least one folder to save.")
@@ -74,7 +88,7 @@ def _clean(data, existing=None):
             core.fail("The folder does not exist: %s" % s)
         if core.IS_LINUX and s in ("/", "/proc", "/sys", "/dev", "/run"):
             core.fail("This folder cannot be backed up: %s" % s)
-    dest = os.path.normpath(str(data.get("dest", b.get("dest", ""))).strip())
+    dest = _norm(data.get("dest", b.get("dest", "")))
     if core.IS_LINUX and not dest.startswith("/"):
         core.fail("The target directory should be an absolute path.")
     schedule = data.get("schedule", b.get("schedule", "daily"))

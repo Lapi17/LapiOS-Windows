@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import HTTPException
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 PRODUCT = "LapiOS"
 IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"
@@ -36,6 +36,21 @@ CSRF_HEADER = "x-lapi"
 SELFTEST = os.environ.get("LAPIOS_SELFTEST") == "1"
 
 os.makedirs(APPS_DIR, exist_ok=True)
+
+
+def _protect_windows_data_dir():
+    """Windows: ProgramData lets every user read new folders - the data folder (accounts, sessions, keys) is limited
+    to SYSTEM and Administrators at every start, also if it was recreated without the installer."""
+    if not IS_WINDOWS or SELFTEST:
+        return
+    try:
+        subprocess.run(["icacls", DATA_DIR, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/Q"],
+                       capture_output=True, timeout=60, creationflags=NO_WINDOW)
+    except Exception as e:
+        print("Could not protect the data folder:", e)
+
+
+_protect_windows_data_dir()
 
 
 # Help

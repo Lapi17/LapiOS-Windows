@@ -102,6 +102,20 @@ def unit_tests(tmp):
               and files.is_system_path("C:\\Users\\bob\\AppData\\Roaming\\Microsoft") and files.is_system_path("D:\\")
               and not files.is_system_path("D:\\Media") and files.is_secret_path("C:\\Windows\\System32\\config\\SAM")
               and files.is_secret_path(os.path.join(core.DATA_DIR, "config.json")) and not files.is_secret_path("D:\\Media\\a.mkv"))
+        def rejected(fn, *args):
+            try:
+                fn(*args)
+            except Exception:
+                return True
+            return False
+        check("Windows: unsafe names rejected (ADS, device names, trailing dot/space, drive)", lambda: all(
+              rejected(files.valid_name, n) for n in ("a:b", "CON", "nul.txt", "COM1", "x.", "x ", "a|b", "C:"))
+              and files.valid_name("Mappa ő.txt") == "Mappa ő.txt")
+        check("Windows: NTFS path tricks rejected", lambda: all(rejected(files.norm, p) for p in (
+              "C:/Windows::$INDEX_ALLOCATION/System32", "C:/Windows./System32", "C:/x/CON", "//server/share", "\\\\?\\C:\\Windows")))
+        check("Windows: profile AppData, NTUSER.DAT and set-up files are secret", lambda: files.is_secret_path("C:\\Users\\bob\\AppData\\Local\\x")
+              and files.is_secret_path("C:\\Users\\bob\\NTUSER.DAT") and files.is_secret_path(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "Panther", "unattend.xml"))
+              and not files.is_secret_path("C:\\Users\\bob\\Videos\\a.mkv"))
         check("Windows paths for the interface", lambda: files.norm("C:/Users/x") == "C:\\Users\\x" and files.norm("/") == "/"
               and files.norm("d:\\") == "D:\\" and core.to_ui_paths({"p": "C:\\a\\b", "content": "C:\\x"}) == {"p": "C:/a/b", "content": "C:\\x"})
     else:
@@ -782,6 +796,13 @@ def run_api(a, base, fs):
     content = os.urandom(150000)
     check("Create folder", lambda: a.req("POST", "/api/files/mkdir", {"path": fs, "name": "Mappa ő"})[0] == 200)
     check("Upload (named entity)", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "kép árvíztűrő.bin"}), content)[0] == 200)
+    if IS_WINDOWS:
+        check("Windows: upload cannot switch drive or use ADS", lambda: all(a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": n}), b"x")[0] == 400
+              for n in ("C:/Windows/x.txt", "al/C:/x.txt", "x.txt:rejtett", "CON")))
+        check("Windows: data folder setting (D:\\Data → D:/Data, relative rejected)", lambda:
+              a.req("PUT", "/api/settings", {"data_root": "D:\\Data"})[1]["settings"]["data_root"] == "D:/Data"
+              and a.req("PUT", "/api/settings", {"data_root": "Data"})[0] == 400
+              and a.req("PUT", "/api/settings", {"data_root": "C:/LapiOS-Data"})[0] == 200)
     check("Upload conflict → 409", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "kép árvíztűrő.bin"}), content)[0] == 409)
     check("Exiting the folder (..) is prohibited", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "../x.txt"}), b"x")[0] == 400)
     check("Embedded Upload", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "al/mappa/a.txt"}), b"hello")[0] == 200

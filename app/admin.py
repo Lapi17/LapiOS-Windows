@@ -386,9 +386,17 @@ def settings_put(data: dict = Body(...)):
         patch["wallpaper"] = str(data["wallpaper"])[:40]
     if "data_root" in data:
         p = str(data["data_root"]).strip()
-        if not p.startswith("/") or any(c in p for c in "\"\\\n"):
-            core.fail("The data app absolute path should be.")
-        patch["data_root"] = p.rstrip("/") or "/"
+        if core.IS_WINDOWS:
+            p = p.replace("\\", "/")  # D:\Data -> D:/Data (compose host paths use forward slashes)
+            import files
+            if not re.match(r"^[A-Za-z]:/", p + "/") or "//" in p or any(
+                    not files.win_component_ok(c) for c in p[3:].split("/") if c):
+                core.fail("The data folder must be an absolute path (e.g. D:/LapiOS-Data).")
+            patch["data_root"] = (p.rstrip("/") if len(p.rstrip("/")) > 2 else p[:2] + "/")
+        else:
+            if not p.startswith("/") or any(c in p for c in "\"\\\n"):
+                core.fail("The data app absolute path should be.")
+            patch["data_root"] = p.rstrip("/") or "/"
     if "show_hidden" in data:
         patch["show_hidden"] = bool(data["show_hidden"])
     if "ping_target" in data:

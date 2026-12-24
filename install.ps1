@@ -27,7 +27,7 @@ $Mode = if (Test-Path $AppDir) { 'Update' } else { 'Install' }
 
 # ------------------------------------------------------------------ port
 $PrevPort = $null
-if (Test-Path $ConfFile) { try { $PrevPort = (Get-Content $ConfFile -Raw | ConvertFrom-Json).LAPIOS_PORT } catch { } }
+if (Test-Path $ConfFile) { try { $PrevPort = (Get-Content $ConfFile -Raw | ConvertFrom-Json).LAPIOS_PORT } catch { Write-Verbose 'no previous port' } }
 function Test-PortBusy($p) { [bool](Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue) }
 if ($env:LAPIOS_PORT) { $Port = [int]$env:LAPIOS_PORT }
 elseif ($PrevPort) { $Port = [int]$PrevPort }
@@ -39,24 +39,35 @@ Write-Host "  * LapiOS for Windows $Version - $Mode  (port: $Port)" -ForegroundC
 
 # ------------------------------------------------------------------ Python
 Step 'Python'
+# The service runs as SYSTEM, so its Python must be in a folder only administrators can change (Program Files).
+# A per-user Python (AppData) or one in C:\Python3x can be modified by ordinary users - that would hand them SYSTEM.
+function Test-ProtectedPath($path) {
+  if (-not $path) { return $false }
+  $full = [IO.Path]::GetFullPath($path).ToLowerInvariant()
+  $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ } | ForEach-Object { ([IO.Path]::GetFullPath($_)).TrimEnd('\').ToLowerInvariant() + '\' }
+  foreach ($r in $roots) { if ($full.StartsWith($r)) { return $true } }
+  return $false
+}
 function Find-Python {
   $probe = "import sys; print(sys.executable if sys.version_info >= (3, 10) else '')"
+  $found = @()
   foreach ($c in 'py', 'python') {
     try {
       if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { continue }
       if ($c -eq 'py') { $exe = & py -3 -c $probe 2>$null } else { $exe = & python -c $probe 2>$null }
-      if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path $exe) -and $exe -notmatch 'WindowsApps') { return $exe.Trim() }
-    } catch { }
+      if ($LASTEXITCODE -eq 0 -and $exe) { $found += $exe.Trim() }
+    } catch { Write-Verbose "no $c" }
   }
-  foreach ($p in @("$env:ProgramFiles\Python313\python.exe", "$env:ProgramFiles\Python312\python.exe", "$env:ProgramFiles\Python311\python.exe")) {
-    if (Test-Path $p) { return $p }
+  $found += @("$env:ProgramFiles\Python313\python.exe", "$env:ProgramFiles\Python312\python.exe", "$env:ProgramFiles\Python311\python.exe")
+  foreach ($exe in $found) {
+    if ((Test-Path $exe) -and $exe -notmatch 'WindowsApps' -and (Test-ProtectedPath $exe)) { return $exe }
   }
   return $null
 }
 $Python = Find-Python
 if (-not $Python) {
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Die 'Python 3.10+ is required: install it from python.org (for all users), then run the installer again.' }
-  Write-Host '  Installing Python 3.12 (winget, python.org package)...'
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Die 'Python 3.10+ installed for all users (in Program Files) is required: install it from python.org, then run again.' }
+  Write-Host '  Installing Python 3.12 for all users (winget, python.org package)...'
   winget install --id Python.Python.3.12 -e --scope machine --silent --accept-package-agreements --accept-source-agreements | Out-Null
   $Python = Find-Python
   if (-not $Python) { Die 'Python installation failed - install Python 3.12 from python.org (for all users), then run again.' }
@@ -79,6 +90,18 @@ if ((Test-PortBusy $Port) -and $env:FORCE -ne '1') {
 
 # ------------------------------------------------------------------ files
 Step "Copying files: $AppDir"
+# Anyone may create folders under ProgramData: a LapiOS folder that existed before LapiOS and is not owned by an
+# administrator could hold planted accounts or settings - it is moved aside, never used.
+function Get-OwnerSid($path) { (Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier]).Value }
+function Test-AdminSid($sid) {
+  if ($sid -in @('S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)) { return $true }
+  return [bool](Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue | Where-Object { $_.SID.Value -eq $sid })
+}
+if ((Test-Path $DataDir) -and -not (Test-AdminSid (Get-OwnerSid $DataDir))) {
+  $aside = "$DataDir.untrusted-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+  Move-Item -LiteralPath $DataDir -Destination $aside
+  Warn "$DataDir was not created by an administrator - moved aside to $aside (not used)."
+}
 New-Item -ItemType Directory -Force -Path $AppDir, $DataDir, (Join-Path $DataDir 'apps') | Out-Null
 $vendorKeep = Join-Path $env:TEMP ('lapios-vendor-' + [guid]::NewGuid())
 if (Test-Path "$AppDir\web\vendor") { Copy-Item "$AppDir\web\vendor" $vendorKeep -Recurse }
@@ -88,16 +111,37 @@ if (Test-Path $vendorKeep) { Copy-Item $vendorKeep "$AppDir\web\vendor" -Recurse
 Copy-Item (Join-Path $Src 'requirements-windows.txt'), (Join-Path $Src 'uninstall.ps1') $AppDir -Force
 Ok 'Done'
 
-# Data folder: only SYSTEM and Administrators (accounts, sessions, keys)
-icacls $DataDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+# Data folder: only SYSTEM and Administrators (accounts, sessions, keys). Owner, extra rules and child
+# permissions are reset too, so nothing planted earlier keeps access.
+icacls $DataDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+icacls $DataDir /reset /T /C /Q | Out-Null
+icacls $DataDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+if ($LASTEXITCODE -ne 0) { Die "Could not protect $DataDir." }
 Ok "Data folder protected: $DataDir"
+
+# Default app data folder: ordinary users must not plant links or files in it (the console user, who runs
+# Docker Desktop, may change it)
+$AppData = 'C:\LapiOS-Data'
+if (-not (Test-Path $AppData)) {
+  New-Item -ItemType Directory -Path $AppData | Out-Null
+  icacls $AppData /setowner '*S-1-5-32-544' /Q | Out-Null
+  icacls $AppData /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
+  $console = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+  if ($console) { icacls $AppData /grant "${console}:(OI)(CI)M" /Q | Out-Null }
+  Ok "App data folder: $AppData"
+}
 
 # ------------------------------------------------------------------ Python environment
 Step 'Python environment and dependencies'
 $VPy = Join-Path $AppDir 'venv\Scripts\python.exe'
+$VCfg = Join-Path $AppDir 'venv\pyvenv.cfg'
+if ((Test-Path $VCfg) -and -not (Test-ProtectedPath ((Select-String -Path $VCfg -Pattern '^home = (.+)$').Matches[0].Groups[1].Value + '\python.exe'))) {
+  Remove-Item (Join-Path $AppDir 'venv') -Recurse -Force  # built on an unprotected Python earlier: rebuild
+}
 if (-not (Test-Path $VPy)) { & $Python -m venv (Join-Path $AppDir 'venv'); if ($LASTEXITCODE -ne 0) { Die 'Creating the virtual environment failed.' } }
-& $VPy -m pip install -q --upgrade pip 2>$null | Out-Null
-& $VPy -m pip install -q --upgrade -r (Join-Path $AppDir 'requirements-windows.txt')
+# Wheels only: no package build scripts run with administrator rights
+& $VPy -m pip install -q --upgrade --only-binary=:all: pip 2>$null | Out-Null
+& $VPy -m pip install -q --upgrade --only-binary=:all: -r (Join-Path $AppDir 'requirements-windows.txt')
 if ($LASTEXITCODE -ne 0) { Die 'Installing the Python packages failed (internet connection?).' }
 Ok 'Dependencies installed'
 

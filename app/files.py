@@ -43,7 +43,19 @@ WIN_SYSTEM_DIRS = (_win_env("SystemRoot", r"C:\Windows"), _win_env("ProgramFiles
                    _win_env("ProgramFiles(x86)", r"C:\Program Files (x86)"), _win_env("ProgramData", r"C:\ProgramData"),
                    _win_env("SystemDrive", "C:") + "\\Recovery", _win_env("SystemDrive", "C:") + "\\Boot")
 WIN_SECRET_DIRS = (os.path.join(_win_env("SystemRoot", r"C:\Windows"), "System32", "config"),
-                   os.path.join(_win_env("ProgramData", r"C:\ProgramData"), "ssh"))
+                   os.path.join(_win_env("SystemRoot", r"C:\Windows"), "Panther"),  # unattended set-up files (passwords)
+                   os.path.join(_win_env("SystemRoot", r"C:\Windows"), "repair"),
+                   os.path.join(_win_env("ProgramData", r"C:\ProgramData"), "ssh"),
+                   os.path.join(_win_env("ProgramData", r"C:\ProgramData"), "Microsoft", "Crypto"),
+                   os.path.join(_win_env("ProgramData", r"C:\ProgramData"), "Docker"))
+WIN_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]|conin\$|conout\$)(\..*)?$", re.I)
+WIN_BAD_CHARS = set('<>:"|?*') | {chr(c) for c in range(32)}
+
+
+def win_component_ok(part):
+    """Windows file name part: no drive / alternate data stream (:), no reserved device name (CON, NUL, COM1...),
+    no trailing dot or space (Windows silently drops them, so "Windows." would mean "Windows")."""
+    return bool(part) and not (set(part) & WIN_BAD_CHARS) and not WIN_RESERVED.match(part) and part[-1] not in ". "
 if core.IS_WINDOWS:
     _sd = _win_env("SystemDrive", "C:") + "\\"
     PROTECTED = {os.path.normcase(x) for x in (_sd, os.path.join(_sd, "Users"), _win_env("PUBLIC", r"C:\Users\Public"),
@@ -84,6 +96,8 @@ def norm(path):
         if not re.match(r"^[A-Za-z]:(\\|$)", p) or p.startswith("\\\\"):
             core.fail("Absolute route required (e.g. C:/Users).")
         p = os.path.normpath(p if len(p) > 2 else p + "\\")
+        if any(not win_component_ok(c) for c in p[3:].split("\\") if c):
+            core.fail("Invalid route (Windows does not allow : < > | ? * or a trailing dot/space in names).")
         return p[0].upper() + p[1:]
     return os.path.abspath(path)
 
@@ -123,7 +137,11 @@ def is_secret_path(path):
     if core.IS_WINDOWS:
         data = os.path.realpath(core.DATA_DIR)
         for p in {os.path.normpath(path), os.path.realpath(path)}:
-            if "\\.ssh\\" in os.path.normcase(p) + "\\" or any(_win_under(p, d) for d in WIN_SECRET_DIRS):
+            low = os.path.normcase(p) + "\\"
+            if "\\.ssh\\" in low or any(_win_under(p, d) for d in WIN_SECRET_DIRS):
+                return True
+            # a profile's AppData (browser cookies, app tokens) and its registry hive (NTUSER.DAT)
+            if re.search(r"\\users\\[^\\]+\\(appdata\\|ntuser\.dat)", low):
                 return True
             if _win_under(p, data) and not _win_under(p, os.path.join(data, "trash")):
                 return True
@@ -190,7 +208,8 @@ def wpath(request, path):
 
 
 def check_not_protected(request, path):
-    if path in PROTECTED or (core.IS_WINDOWS and os.path.normcase(path) in PROTECTED):
+    if path in PROTECTED or (core.IS_WINDOWS and (os.path.normcase(path) in PROTECTED
+                                                   or os.path.normcase(os.path.realpath(path)) in PROTECTED)):
         core.fail("System folder operation not allowed: %s" % path, 403)
     roots = core.current_user(request).get("roots") or []
     if core.current_user(request).get("role") != "admin" and any(os.path.normpath(r) == path for r in roots):
@@ -199,7 +218,7 @@ def check_not_protected(request, path):
 
 def valid_name(name):
     if not isinstance(name, str) or not name or name in (".", "..") or "/" in name or "\x00" in name \
-            or (not core.IS_LINUX and "\\" in name):
+            or (not core.IS_LINUX and "\\" in name) or (core.IS_WINDOWS and not win_component_ok(name)):
         core.fail("Invalid name.")
     if len(name.encode("utf-8")) > 255:
         core.fail("The name is too long.")
@@ -461,7 +480,7 @@ async def upload(request: Request, dir: str, name: str, overwrite: int = 0):
     base = wpath(request, dir)
     rel = name.replace("\\", "/").strip("/")
     parts = rel.split("/")
-    if not rel or any(p in ("", ".", "..") or "\x00" in p for p in parts):
+    if not rel or any(p in ("", ".", "..") or "\x00" in p or (core.IS_WINDOWS and not win_component_ok(p)) for p in parts):
         core.fail("Invalid filename.")
     target = os.path.join(base, *parts)
     parent = os.path.dirname(target)
@@ -1138,6 +1157,9 @@ def extract(request: Request, data: dict = Body(...)):
     parent = os.path.dirname(path)
     if is_system_path(parent):
         core.require_elevated(request)
+    if core.IS_WINDOWS and path.lower().endswith((".7z", ".rar")) and core.current_user(request).get("role") != "admin":
+        # Windows has no unprivileged account to run 7-Zip as (Linux uses nobody): 7z/rar stays with administrators
+        core.fail("On Windows only administrators can extract 7z and rar archives.", 403)
     dest = unique_target(parent, _archive_base(os.path.basename(path)))
 
     def work(job):

@@ -2057,5 +2057,9 @@
 "The terminal is only available on Linux and Windows.": "A terminál csak Linuxon és Windowson érhető el.",
 "The port list is not available: {}": "A portlista nem érhető el: {}",
 "To extract, install 7-Zip ({}).": "A kicsomagoláshoz telepítsd a 7-Zipet ({}).",
-"The SSH client is not installed ({}).": "Az SSH kliens nincs telepítve ({})."
+"The SSH client is not installed ({}).": "Az SSH kliens nincs telepítve ({}).",
+"Invalid route (Windows does not allow : < > | ? * or a trailing dot/space in names).": "Érvénytelen útvonal (Windowson a névben nem lehet : < > | ? *, sem záró pont vagy szóköz).",
+"On Windows only administrators can extract 7z and rar archives.": "Windowson 7z és rar archívumot csak rendszergazda bonthat ki.",
+"The data folder must be an absolute path (e.g. D:/LapiOS-Data).": "Az adatmappa teljes elérési út legyen (pl. D:/LapiOS-Data).",
+"Choose a folder on a drive.": "Válassz egy mappát valamelyik meghajtón."
 }
