@@ -1,0 +1,2697 @@
+{
+  "categories": [
+    {"id": "media", "name": "Media"},
+    {"id": "download", "name": "Download"},
+    {"id": "cloud", "name": "Cloud and files"},
+    {"id": "smarthome", "name": "Okosotthon"},
+    {"id": "network", "name": "Network & Security"},
+    {"id": "productivity", "name": "Productivity"},
+    {"id": "dev", "name": "Development and monitoring"},
+    {"id": "ai", "name": "Artificial intelligence"},
+    {"id": "games", "name": "Game servers"},
+    {"id": "database", "name": "Databases"}
+  ],
+  "apps": [
+    {
+      "id": "jellyfin", "title": "Jellyfin", "icon": "jellyfin", "category": "media",
+      "description": "Free, open-source media server for movies, series, and music. Stream from any device. Compatible with CasaOS Jellyfin data.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8096"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Media folder", "type": "path", "default": "{{DATA_ROOT}}/Media"}
+      ],
+      "compose": [
+        "services:",
+        "  jellyfin:",
+        "    image: lscr.io/linuxserver/jellyfin:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8096'",
+        "      - '7359:7359/udp'",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MEDIA}}:/media'"
+      ]
+    },
+    {
+      "id": "plex", "title": "Plex", "icon": "plex", "category": "media",
+      "description": "Popular media server with a beautiful interface. First setup: http://SERVER_IP:32400/web. If you get \"no access\" message, request a claim code at plex.tv/claim (valid for 4 minutes) and provide it during installation.",
+      "web": {"port": 32400, "path": "/web"},
+      "open_ports": ["32400/tcp"],
+      "fields": [
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Media folder", "type": "path", "default": "{{DATA_ROOT}}/Media"},
+        {"key": "CLAIM", "label": "Plex claim code (optional)", "type": "text", "default": "", "required": false}
+      ],
+      "compose": [
+        "services:",
+        "  plex:",
+        "    image: lscr.io/linuxserver/plex:latest",
+        "    container_name: {{NAME}}",
+        "    network_mode: host",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'VERSION=docker'",
+        "      - 'PLEX_CLAIM={{CLAIM}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MEDIA}}:/media'"
+      ]
+    },
+    {
+      "id": "navidrome", "title": "Navidrome", "icon": "navidrome", "category": "media",
+      "description": "Personal music streaming server (Subsonic-compatible with mobile apps).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "4533"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MUSIC", "label": "Music folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Music"}
+      ],
+      "compose": [
+        "services:",
+        "  navidrome:",
+        "    image: deluan/navidrome:latest",
+        "    container_name: {{NAME}}",
+        "    user: '{{PUID}}:{{PGID}}'",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:4533'",
+        "    environment:",
+        "      - 'ND_SCANSCHEDULE=1h'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'",
+        "      - '{{MUSIC}}:/music:ro'"
+      ]
+    },
+    {
+      "id": "audiobookshelf", "title": "Audiobookshelf", "icon": "audiobookshelf", "category": "media",
+      "description": "Audiobook and podcast server, playback position will remain synchronized across all devices.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "13378"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Media folder", "type": "path", "default": "{{DATA_ROOT}}/Media"}
+      ],
+      "compose": [
+        "services:",
+        "  audiobookshelf:",
+        "    image: ghcr.io/advplyr/audiobookshelf:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{MEDIA}}/Audiobooks:/audiobooks'",
+        "      - '{{MEDIA}}/Podcasts:/podcasts'",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DATA}}/metadata:/metadata'"
+      ]
+    },
+    {
+      "id": "jellyseerr", "title": "Jellyseerr", "icon": "jellyseerr", "category": "media",
+      "description": "RequestsHandler for Jellyfin/Plex: family can request movies and series, Sonarr/Radarr downloads.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5055"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  jellyseerr:",
+        "    image: fallenbagel/jellyseerr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5055'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/app/config'"
+      ]
+    },
+    {
+      "id": "photoprism", "title": "PhotoPrism", "icon": "photoprism", "category": "media",
+      "description": "MI-based photo manager: face recognition, locations, automatic tagging. Username: admin.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "2342"},
+        {"key": "PASSWORD", "label": "Admin password (min. 8 characters)", "type": "password", "default": "", "min": 8},
+        {"key": "PHOTOS", "label": "Photos folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Photos"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  photoprism:",
+        "    image: photoprism/photoprism:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:2342'",
+        "    environment:",
+        "      - 'PHOTOPRISM_ADMIN_USER=admin'",
+        "      - 'PHOTOPRISM_ADMIN_PASSWORD={{PASSWORD}}'",
+        "      - 'PHOTOPRISM_AUTH_MODE=password'",
+        "      - 'PHOTOPRISM_DATABASE_DRIVER=sqlite'",
+        "      - 'PHOTOPRISM_ORIGINALS_LIMIT=5000'",
+        "      - 'TZ={{TZ}}'",
+        "    working_dir: '/photoprism'",
+        "    volumes:",
+        "      - '{{PHOTOS}}:/photoprism/originals'",
+        "      - '{{DATA}}/storage:/photoprism/storage'"
+      ]
+    },
+    {
+      "id": "qbittorrent", "title": "qBittorrent", "icon": "qbittorrent", "category": "download",
+      "description": "Torrent client with a web interface. The temporary password generated during the first run is stored in the container log file (user: admin).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8080"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  qbittorrent:",
+        "    image: lscr.io/linuxserver/qbittorrent:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'WEBUI_PORT={{PORT}}'",
+        "      - 'TORRENTING_PORT=6881'",
+        "    ports:",
+        "      - '{{PORT}}:{{PORT}}'",
+        "      - '6881:6881'",
+        "      - '6881:6881/udp'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "transmission", "title": "Transmission", "icon": "transmission", "category": "download",
+      "description": "Easy, fast torrent client with a web interface. Username/password is optional.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9091"},
+        {"key": "USER", "label": "Username (optional)", "type": "text", "default": "", "required": false},
+        {"key": "PASSWORD", "label": "Password (optional)", "type": "password", "default": "", "required": false},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  transmission:",
+        "    image: lscr.io/linuxserver/transmission:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'USER={{USER}}'",
+        "      - 'PASS={{PASSWORD}}'",
+        "    ports:",
+        "      - '{{PORT}}:9091'",
+        "      - '51413:51413'",
+        "      - '51413:51413/udp'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "sonarr", "title": "Sonarr", "icon": "sonarr", "category": "download",
+      "description": "Automatic monitoring and download of series upon new episode releases.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8989"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Series folder", "type": "path", "default": "{{DATA_ROOT}}/Media/TV"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  sonarr:",
+        "    image: lscr.io/linuxserver/sonarr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8989'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MEDIA}}:/tv'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "radarr", "title": "Radarr", "icon": "radarr", "category": "download",
+      "description": "Automatic movie monitoring and download with quality profiles.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "7878"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Movies folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Movies"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  radarr:",
+        "    image: lscr.io/linuxserver/radarr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:7878'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MEDIA}}:/movies'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "prowlarr", "title": "Prowlarr", "icon": "prowlarr", "category": "download",
+      "description": "Indexer Manager for Sonarr and Radarr – configure sources in one place.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9696"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  prowlarr:",
+        "    image: lscr.io/linuxserver/prowlarr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:9696'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "nextcloud", "title": "Nextcloud", "icon": "nextcloud", "category": "cloud",
+      "description": "Personal cloud: file sync, calendar, contacts, photos. Create the admin account (with SQLite database) on the first launch.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8081"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  nextcloud:",
+        "    image: nextcloud:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/html:/var/www/html'"
+      ]
+    },
+    {
+      "id": "syncthing", "title": "Syncthing", "icon": "syncthing", "category": "cloud",
+      "description": "Continuous, encrypted file synchronization tool within your devices, without cloud.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8384"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "SYNC", "label": "Synchronized folder", "type": "path", "default": "{{DATA_ROOT}}/Sync"}
+      ],
+      "compose": [
+        "services:",
+        "  syncthing:",
+        "    image: lscr.io/linuxserver/syncthing:latest",
+        "    container_name: {{NAME}}",
+        "    hostname: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8384'",
+        "      - '22000:22000/tcp'",
+        "      - '22000:22000/udp'",
+        "      - '21027:21027/udp'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{SYNC}}:/data1'"
+      ]
+    },
+    {
+      "id": "duplicati", "title": "Duplicati", "icon": "duplicati", "category": "cloud",
+      "description": "Encrypted, scheduled backup to cloud storage (Google Drive, OneDrive, B2, S3...) or external disk.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8200"},
+        {"key": "PASSWORD", "label": "Web password", "type": "password", "default": "", "min": 4},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "SOURCE", "label": "Backup folder", "type": "path", "default": "{{DATA_ROOT}}"},
+        {"key": "BACKUPS", "label": "Local backups folder", "type": "path", "default": "{{DATA_ROOT}}/Backups"}
+      ],
+      "compose": [
+        "services:",
+        "  duplicati:",
+        "    image: lscr.io/linuxserver/duplicati:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'SETTINGS_ENCRYPTION_KEY={{SECRET}}'",
+        "      - 'DUPLICATI__WEBSERVICE_PASSWORD={{PASSWORD}}'",
+        "    ports:",
+        "      - '{{PORT}}:8200'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{BACKUPS}}:/backups'",
+        "      - '{{SOURCE}}:/source'"
+      ]
+    },
+    {
+      "id": "paperless-ngx", "title": "Paperless-ngx", "icon": "paperless-ngx", "category": "productivity",
+      "description": "Paperless office: OCR of scanned documents (also in Hungarian), labeling and searching.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8010"},
+        {"key": "USER", "label": "Admin username", "type": "text", "default": "admin"},
+        {"key": "PASSWORD", "label": "Administrator password", "type": "password", "default": "", "min": 6},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "CONSUME", "label": "Documents to be loaded folder", "type": "path", "default": "{{DATA_ROOT}}/Documents/Inbox"}
+      ],
+      "compose": [
+        "services:",
+        "  broker:",
+        "    image: docker.io/library/redis:7",
+        "    container_name: {{NAME}}-redis",
+        "    restart: unless-stopped",
+        "    volumes:",
+        "      - '{{DATA}}/redis:/data'",
+        "  webserver:",
+        "    image: ghcr.io/paperless-ngx/paperless-ngx:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    depends_on:",
+        "      - broker",
+        "    ports:",
+        "      - '{{PORT}}:8000'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/usr/src/paperless/data'",
+        "      - '{{DATA}}/media:/usr/src/paperless/media'",
+        "      - '{{DATA}}/export:/usr/src/paperless/export'",
+        "      - '{{CONSUME}}:/usr/src/paperless/consume'",
+        "    environment:",
+        "      - 'PAPERLESS_REDIS=redis://broker:6379'",
+        "      - 'PAPERLESS_TIME_ZONE={{TZ}}'",
+        "      - 'PAPERLESS_OCR_LANGUAGES=hun'",
+        "      - 'PAPERLESS_OCR_LANGUAGE=hun+eng'",
+        "      - 'PAPERLESS_SECRET_KEY={{SECRET}}'",
+        "      - 'PAPERLESS_ADMIN_USER={{USER}}'",
+        "      - 'PAPERLESS_ADMIN_PASSWORD={{PASSWORD}}'",
+        "      - 'USERMAP_UID={{PUID}}'",
+        "      - 'USERMAP_GID={{PGID}}'"
+      ]
+    },
+    {
+      "id": "mealie", "title": "Mealie", "icon": "mealie", "category": "productivity",
+      "description": "Recipe Manager and weekly menu planner, recipe import from websites. Default login: changeme@example.com / MyPassword.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9925"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  mealie:",
+        "    image: ghcr.io/mealie-recipes/mealie:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:9000'",
+        "    environment:",
+        "      - 'ALLOW_SIGNUP=false'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/app/data'"
+      ]
+    },
+    {
+      "id": "memos", "title": "Memos", "icon": "memos", "category": "productivity",
+      "description": "Quick note-taking for your own \"Twitter\" thoughts and tasks, with Markdown support.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5230"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  memos:",
+        "    image: neosmemo/memos:stable",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5230'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/opt/memos'"
+      ]
+    },
+    {
+      "id": "calibre-web", "title": "Calibre-Web", "icon": "calibre-web", "category": "productivity",
+      "description": "Browse, read, and send eBooks to Kindle. Default login: admin / admin123.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8083"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "BOOKS", "label": "Library (Calibre) folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Books"}
+      ],
+      "compose": [
+        "services:",
+        "  calibre-web:",
+        "    image: lscr.io/linuxserver/calibre-web:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8083'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{BOOKS}}:/books'"
+      ]
+    },
+    {
+      "id": "stirling-pdf", "title": "Stirling PDF", "icon": "stirling-pdf", "category": "productivity",
+      "description": "All PDF operations in one place: merging, splitting, compression, OCR, conversion – locally, privately.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8085"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  stirling-pdf:",
+        "    image: stirlingtools/stirling-pdf:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    environment:",
+        "      - 'DOCKER_ENABLE_SECURITY=false'",
+        "    volumes:",
+        "      - '{{DATA}}/configs:/configs'"
+      ]
+    },
+    {
+      "id": "excalidraw", "title": "Excalidraw", "icon": "excalidraw", "category": "productivity",
+      "description": "Hand-drawn style virtual whiteboard diagrams and sketches.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8095"}
+      ],
+      "compose": [
+        "services:",
+        "  excalidraw:",
+        "    image: excalidraw/excalidraw:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'"
+      ]
+    },
+    {
+      "id": "homeassistant", "title": "Home Assistant", "icon": "home-assistant", "category": "smarthome",
+      "description": "Home Automation Hub: Integration of thousands of devices and services, automations. Uses Host network.",
+      "web": {"port": 8123},
+      "open_ports": ["8123/tcp"],
+      "fields": [
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  homeassistant:",
+        "    image: ghcr.io/home-assistant/home-assistant:stable",
+        "    container_name: {{NAME}}",
+        "    network_mode: host",
+        "    privileged: true",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '/etc/localtime:/etc/localtime:ro'",
+        "      - '/run/dbus:/run/dbus:ro'"
+      ]
+    },
+    {
+      "id": "node-red", "title": "Node-RED", "icon": "node-red", "category": "smarthome",
+      "description": "Visual, flow-chart-based automation for IoT devices, MQTT, and web APIs.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "1880"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  node-red:",
+        "    image: nodered/node-red:latest",
+        "    container_name: {{NAME}}",
+        "    user: '0'",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:1880'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'"
+      ]
+    },
+    {
+      "id": "pihole", "title": "Pi-hole", "icon": "pi-hole", "category": "network",
+      "description": "Network-level ad and tracking blocker DNS. Disable systemd-resolved DNS-stub on Ubuntu first (port 53)!",
+      "web": {"port_field": "PORT", "path": "/admin"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8053"},
+        {"key": "PASSWORD", "label": "Administrator password", "type": "password", "default": "", "min": 4},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  pihole:",
+        "    image: pihole/pihole:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '53:53/tcp'",
+        "      - '53:53/udp'",
+        "      - '{{PORT}}:80/tcp'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "      - 'FTLCONF_webserver_api_password={{PASSWORD}}'",
+        "      - 'FTLCONF_dns_listeningMode=all'",
+        "    volumes:",
+        "      - '{{DATA}}/etc-pihole:/etc/pihole'",
+        "    cap_add:",
+        "      - NET_ADMIN",
+        "      - SYS_TIME",
+        "      - SYS_NICE"
+      ]
+    },
+    {
+      "id": "adguardhome", "title": "AdGuard Home", "icon": "adguard-home", "category": "network",
+      "description": "Ad blocker DNS server with a modern interface. Set the admin interface port in the installer wizard to 3000! (Port 53 is required)",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3000"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  adguardhome:",
+        "    image: adguard/adguardhome:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '53:53/tcp'",
+        "      - '53:53/udp'",
+        "      - '{{PORT}}:3000/tcp'",
+        "    volumes:",
+        "      - '{{DATA}}/work:/opt/adguardhome/work'",
+        "      - '{{DATA}}/conf:/opt/adguardhome/conf'"
+      ]
+    },
+    {
+      "id": "vaultwarden", "title": "Vaultwarden", "icon": "vaultwarden", "category": "network",
+      "description": "Bitwarden-compatible password manager server. HTTPS is required for the web vault (e.g., with Nginx Proxy Manager or Tailscale).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8222"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  vaultwarden:",
+        "    image: vaultwarden/server:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    environment:",
+        "      - 'SIGNUPS_ALLOWED=true'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/data'"
+      ]
+    },
+    {
+      "id": "nginx-proxy-manager", "title": "Nginx Proxy Manager", "icon": "nginx-proxy-manager", "category": "network",
+      "description": "Reverse proxy with a graphical interface and free Let's Encrypt certificates. Since the HomePanel uses port 80, redirect the HTTP port through the router.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Admin interface port", "type": "port", "default": "81"},
+        {"key": "HTTP_PORT", "label": "HTTP port", "type": "port", "default": "8880"},
+        {"key": "HTTPS_PORT", "label": "HTTPS port", "type": "port", "default": "443"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  npm:",
+        "    image: jc21/nginx-proxy-manager:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{HTTP_PORT}}:80'",
+        "      - '{{HTTPS_PORT}}:443'",
+        "      - '{{PORT}}:81'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/data'",
+        "      - '{{DATA}}/letsencrypt:/etc/letsencrypt'"
+      ]
+    },
+    {
+      "id": "wg-easy", "title": "WireGuard (wg-easy)", "icon": "wireguard", "category": "network",
+      "description": "Personal VPN: Access your home network from anywhere. Redirect port 51820/UDP on the router. A wizard starts on the first launch.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "51821"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  wg-easy:",
+        "    image: ghcr.io/wg-easy/wg-easy:15",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'INSECURE=true'",
+        "      - 'PORT=51821'",
+        "      - 'DISABLE_IPV6=true'",
+        "    ports:",
+        "      - '51820:51820/udp'",
+        "      - '{{PORT}}:51821/tcp'",
+        "    volumes:",
+        "      - '{{DATA}}:/etc/wireguard'",
+        "      - '/lib/modules:/lib/modules:ro'",
+        "    cap_add:",
+        "      - NET_ADMIN",
+        "      - SYS_MODULE",
+        "    sysctls:",
+        "      - net.ipv4.ip_forward=1",
+        "      - net.ipv4.conf.all.src_valid_mark=1"
+      ]
+    },
+    {
+      "id": "uptime-kuma", "title": "Uptime Kuma", "icon": "uptime-kuma", "category": "dev",
+      "description": "Monitor websites and services with notifications (Telegram, Discord, e-mail...).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3001"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  uptime-kuma:",
+        "    image: louislam/uptime-kuma:1",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:3001'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/app/data'"
+      ]
+    },
+    {
+      "id": "portainer", "title": "Portainer CE", "icon": "portainer", "category": "dev",
+      "description": "Advanced Docker management interface. Accessible over HTTPS (self-signed certificate).",
+      "web": {"port_field": "PORT", "scheme": "https"},
+      "fields": [
+        {"key": "PORT", "label": "Web port (HTTPS)", "type": "port", "default": "9443"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  portainer:",
+        "    image: portainer/portainer-ce:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:9443'",
+        "    volumes:",
+        "      - '/var/run/docker.sock:/var/run/docker.sock'",
+        "      - '{{DATA}}/data:/data'"
+      ]
+    },
+    {
+      "id": "gitea", "title": "Gitea", "icon": "gitea", "category": "dev",
+      "description": "Easy web interface with a self-hosted Git server (like GitHub), issue tracking, and CI/CD.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3002"},
+        {"key": "SSH_PORT", "label": "SSH port", "type": "port", "default": "2222"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  gitea:",
+        "    image: gitea/gitea:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'USER_UID={{PUID}}'",
+        "      - 'USER_GID={{PGID}}'",
+        "    ports:",
+        "      - '{{PORT}}:3000'",
+        "      - '{{SSH_PORT}}:22'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/data'",
+        "      - '/etc/localtime:/etc/localtime:ro'"
+      ]
+    },
+    {
+      "id": "code-server", "title": "VS Code (code-server)", "icon": "code-server", "category": "dev",
+      "description": "Full Visual Studio Code running in your browser, on the server.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8443"},
+        {"key": "PASSWORD", "label": "Password", "type": "password", "default": "", "min": 6},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  code-server:",
+        "    image: lscr.io/linuxserver/code-server:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'PASSWORD={{PASSWORD}}'",
+        "      - 'DEFAULT_WORKSPACE=/config/workspace'",
+        "    ports:",
+        "      - '{{PORT}}:8443'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "grafana", "title": "Grafana", "icon": "grafana", "category": "dev",
+      "description": "Professional metrics and log visualization. Default login: admin / admin.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3030"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  grafana:",
+        "    image: grafana/grafana-oss:latest",
+        "    container_name: {{NAME}}",
+        "    user: '0'",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:3000'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/var/lib/grafana'"
+      ]
+    },
+    {
+      "id": "it-tools", "title": "IT-Tools", "icon": "it-tools", "category": "dev",
+      "description": "More than 80 useful developer tools: hash, UUID, JWT, base64, subnet calculator and much more.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8090"}
+      ],
+      "compose": [
+        "services:",
+        "  it-tools:",
+        "    image: corentinth/it-tools:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'"
+      ]
+    },
+    {
+      "id": "open-webui", "title": "Ollama + Open WebUI", "icon": "open-webui", "category": "ai",
+      "description": "Local, self-hosted ChatGPT-like AI. You can download models (e.g., llama3.2, gemma3) from the interface. Lots of RAM is recommended.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3080"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  ollama:",
+        "    image: ollama/ollama:latest",
+        "    container_name: {{NAME}}-ollama",
+        "    restart: unless-stopped",
+        "    volumes:",
+        "      - '{{DATA}}/ollama:/root/.ollama'",
+        "  open-webui:",
+        "    image: ghcr.io/open-webui/open-webui:main",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    depends_on:",
+        "      - ollama",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    environment:",
+        "      - 'OLLAMA_BASE_URL=http://ollama:11434'",
+        "    volumes:",
+        "      - '{{DATA}}/webui:/app/backend/data'"
+      ]
+    },
+    {
+      "id": "tailscale", "title": "Tailscale VPN", "icon": "tailscale", "category": "network",
+      "description": "The simplest remote access: the server will be securely accessible from your phone and laptop from anywhere, without port forwarding. The auth key can be found at login.tailscale.com → Settings → Keys.",
+      "fields": [
+        {"key": "AUTHKEY", "label": "Tailscale auth kulcs (tskey-auth-…)", "type": "password", "default": "", "min": 10},
+        {"key": "HOSTNAME", "label": "Hostname in the Tailscale network", "type": "text", "default": "lapios"},
+        {"key": "DATA", "label": "Status folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  tailscale:",
+        "    image: tailscale/tailscale:latest",
+        "    container_name: {{NAME}}",
+        "    hostname: {{HOSTNAME}}",
+        "    network_mode: host",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TS_AUTHKEY={{AUTHKEY}}'",
+        "      - 'TS_STATE_DIR=/var/lib/tailscale'",
+        "      - 'TS_USERSPACE=false'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/lib/tailscale'",
+        "    devices:",
+        "      - '/dev/net/tun:/dev/net/tun'",
+        "    cap_add:",
+        "      - NET_ADMIN",
+        "      - SYS_MODULE"
+      ]
+    },
+    {
+      "id": "ntfy", "title": "ntfy", "icon": "ntfy", "category": "network",
+      "description": "Custom push notifications server – you can also send LapiOS alerts here (Settings → Notifications, URL: http://SERVER:PORT/tema).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8075"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  ntfy:",
+        "    image: binwiederhier/ntfy:latest",
+        "    container_name: {{NAME}}",
+        "    command: serve",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/cache:/var/cache/ntfy'",
+        "      - '{{DATA}}/etc:/etc/ntfy'"
+      ]
+    },
+    {
+      "id": "gotify", "title": "Gotify", "icon": "gotify", "category": "network",
+      "description": "Simple self-notification server with an Android app. Username: admin.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8070"},
+        {"key": "PASSWORD", "label": "Administrator password", "type": "password", "default": "", "min": 6},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  gotify:",
+        "    image: gotify/server:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "      - 'GOTIFY_DEFAULTUSER_PASS={{PASSWORD}}'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/app/data'"
+      ]
+    },
+    {
+      "id": "mosquitto", "title": "Mosquitto MQTT", "icon": "mosquitto", "category": "smarthome",
+      "description": "MQTT message broker for smart home devices (Zigbee2MQTT, Tasmota, Shelly, Home Assistant). Local setup without authentication.",
+      "fields": [
+        {"key": "PORT", "label": "MQTT port", "type": "port", "default": "1883"}
+      ],
+      "compose": [
+        "services:",
+        "  mosquitto:",
+        "    image: eclipse-mosquitto:2",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    command: 'mosquitto -c /mosquitto-no-auth.conf'",
+        "    ports:",
+        "      - '{{PORT}}:1883'"
+      ]
+    },
+    {
+      "id": "esphome", "title": "ESPHome", "icon": "esphome", "category": "smarthome",
+      "description": "ESP8266/ESP32 based custom smart devices programming is easy with YAML files and Home Assistant integration. Uses host network.",
+      "web": {"port": 6052},
+      "open_ports": ["6052/tcp"],
+      "fields": [
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  esphome:",
+        "    image: ghcr.io/esphome/esphome:stable",
+        "    container_name: {{NAME}}",
+        "    network_mode: host",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "n8n", "title": "n8n", "icon": "n8n", "category": "productivity",
+      "description": "Visual workflow automation (Zapier alternative) with hundreds of integrations.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5678"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "1000:1000"}
+      ],
+      "compose": [
+        "services:",
+        "  n8n:",
+        "    image: docker.n8n.io/n8nio/n8n:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5678'",
+        "    environment:",
+        "      - 'N8N_SECURE_COOKIE=false'",
+        "      - 'GENERIC_TIMEZONE={{TZ}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/home/node/.n8n'"
+      ]
+    },
+    {
+      "id": "changedetection", "title": "Changedetection.io", "icon": "changedetection-io", "category": "productivity",
+      "description": "Monitor website changes (price drops, new products, news) with notifications.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5050"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  changedetection:",
+        "    image: ghcr.io/dgtlmoon/changedetection.io:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5000'",
+        "    volumes:",
+        "      - '{{DATA}}:/datastore'"
+      ]
+    },
+    {
+      "id": "freshrss", "title": "FreshRSS", "icon": "freshrss", "category": "productivity",
+      "description": "Personal RSS Feed – follow your favorite pages without ads and algorithms.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8086"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  freshrss:",
+        "    image: freshrss/freshrss:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "      - 'CRON_MIN=*/20'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/var/www/FreshRSS/data'",
+        "      - '{{DATA}}/extensions:/var/www/FreshRSS/extensions'"
+      ]
+    },
+    {
+      "id": "linkding", "title": "linkding", "icon": "linkding", "category": "productivity",
+      "description": "Fast, minimalist bookmark manager with labels and browser extension.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9095"},
+        {"key": "USER", "label": "Admin username", "type": "text", "default": "admin"},
+        {"key": "PASSWORD", "label": "Administrator password", "type": "password", "default": "", "min": 6},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  linkding:",
+        "    image: sissbruecker/linkding:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:9090'",
+        "    environment:",
+        "      - 'LD_SUPERUSER_NAME={{USER}}'",
+        "      - 'LD_SUPERUSER_PASSWORD={{PASSWORD}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/etc/linkding/data'"
+      ]
+    },
+    {
+      "id": "homebox", "title": "Homebox", "icon": "homebox", "category": "productivity",
+      "description": "Home inventory: Keep track of your items, warranties, invoices, and their locations.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "7745"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  homebox:",
+        "    image: ghcr.io/sysadminsmedia/homebox:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:7745'",
+        "    environment:",
+        "      - 'HBOX_LOG_LEVEL=info'",
+        "      - 'HBOX_OPTIONS_ALLOW_REGISTRATION=true'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'"
+      ]
+    },
+    {
+      "id": "metube", "title": "MeTube", "icon": "metube", "category": "download",
+      "description": "Download videos and music from YouTube and hundreds of other sites (with yt-dlp web interface).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8082"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads/MeTube"}
+      ],
+      "compose": [
+        "services:",
+        "  metube:",
+        "    image: ghcr.io/alexta69/metube:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8081'",
+        "    environment:",
+        "      - 'UID={{PUID}}'",
+        "      - 'GID={{PGID}}'",
+        "    volumes:",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "jdownloader", "title": "JDownloader 2", "icon": "jdownloader", "category": "download",
+      "description": "A graphical interface accessible from the popular download manager browser.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5800"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  jdownloader:",
+        "    image: jlesage/jdownloader-2:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5800'",
+        "    environment:",
+        "      - 'USER_ID={{PUID}}'",
+        "      - 'GROUP_ID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/config'",
+        "      - '{{DOWNLOADS}}:/output'"
+      ]
+    },
+    {
+      "id": "lidarr", "title": "Lidarr", "icon": "lidarr", "category": "download",
+      "description": "Automatic music collection management and expansion (Sonarr/Radarr music siblings).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8686"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MUSIC", "label": "Music folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Music"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  lidarr:",
+        "    image: lscr.io/linuxserver/lidarr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8686'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MUSIC}}:/music'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "bazarr", "title": "Bazarr", "icon": "bazarr", "category": "download",
+      "description": "Automatic subtitle download for movies and series (with Hungarian subtitles).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "6767"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Media folder", "type": "path", "default": "{{DATA_ROOT}}/Media"}
+      ],
+      "compose": [
+        "services:",
+        "  bazarr:",
+        "    image: lscr.io/linuxserver/bazarr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:6767'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MEDIA}}:/media'"
+      ]
+    },
+    {
+      "id": "kavita", "title": "Kavita", "icon": "kavita", "category": "media",
+      "description": "Comic books, manga, and e-books reading server with a beautiful web reader.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5001"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "LIBRARY", "label": "Library folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Books"}
+      ],
+      "compose": [
+        "services:",
+        "  kavita:",
+        "    image: jvmilazz0/kavita:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5000'",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/kavita/config'",
+        "      - '{{LIBRARY}}:/library'"
+      ]
+    },
+    {
+      "id": "handbrake", "title": "HandBrake", "icon": "handbrake", "category": "media",
+      "description": "Video transcoding and compression (e.g., to H.265) with a browser-accessible interface.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5801"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Source media folder", "type": "path", "default": "{{DATA_ROOT}}/Media"},
+        {"key": "OUTPUT", "label": "Output folder", "type": "path", "default": "{{DATA_ROOT}}/Media/HandBrake"}
+      ],
+      "compose": [
+        "services:",
+        "  handbrake:",
+        "    image: jlesage/handbrake:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5800'",
+        "    environment:",
+        "      - 'USER_ID={{PUID}}'",
+        "      - 'GROUP_ID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/config'",
+        "      - '{{MEDIA}}:/storage:ro'",
+        "      - '{{OUTPUT}}:/output'"
+      ]
+    },
+    {
+      "id": "minecraft", "title": "Minecraft szerver", "icon": "minecraft", "category": "games",
+      "description": "Your own Minecraft Java server for family and friends. Connecting accepts the Minecraft EULA. Connection: SERVER_IP:port.",
+      "fields": [
+        {"key": "PORT", "label": "Game port", "type": "port", "default": "25565"},
+        {"key": "VERSION", "label": "Version (LATEST or e.g. 1.21.1)", "type": "text", "default": "LATEST"},
+        {"key": "MEMORY", "label": "Memory (e.g., 2G, 4G)", "type": "text", "default": "2G"},
+        {"key": "DATA", "label": "World and data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  minecraft:",
+        "    image: itzg/minecraft-server:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    tty: true",
+        "    stdin_open: true",
+        "    ports:",
+        "      - '{{PORT}}:25565'",
+        "    environment:",
+        "      - 'EULA=TRUE'",
+        "      - 'VERSION={{VERSION}}'",
+        "      - 'MEMORY={{MEMORY}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'"
+      ]
+    },
+    {
+      "id": "mariadb", "title": "MariaDB", "icon": "mariadb", "category": "database",
+      "description": "MySQL-compatible database server for other applications.",
+      "fields": [
+        {"key": "PORT", "label": "Port", "type": "port", "default": "3306"},
+        {"key": "PASSWORD", "label": "Root password", "type": "password", "default": "", "min": 8},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  mariadb:",
+        "    image: mariadb:11",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:3306'",
+        "    environment:",
+        "      - 'MARIADB_ROOT_PASSWORD={{PASSWORD}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/lib/mysql'"
+      ]
+    },
+    {
+      "id": "postgres", "title": "PostgreSQL", "icon": "postgresql", "category": "database",
+      "description": "Reliable, high-performance SQL database server (user: postgres).",
+      "fields": [
+        {"key": "PORT", "label": "Port", "type": "port", "default": "5432"},
+        {"key": "PASSWORD", "label": "Password", "type": "password", "default": "", "min": 8},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  postgres:",
+        "    image: postgres:16",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5432'",
+        "    environment:",
+        "      - 'POSTGRES_PASSWORD={{PASSWORD}}'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/lib/postgresql/data'"
+      ]
+    },
+    {
+      "id": "adminer", "title": "Adminer", "icon": "adminer", "category": "database",
+      "description": "Easy web database manager for MySQL/MariaDB, PostgreSQL and SQLite databases.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8089"}
+      ],
+      "compose": [
+        "services:",
+        "  adminer:",
+        "    image: adminer:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'"
+      ]
+    },
+    {
+      "id": "immich", "title": "Immich", "icon": "immich", "category": "media",
+      "description": "Google Photos: automatic photo and video backup from phone, face recognition, map, albums, sharing. With mobile app (server address: http://SERVER_IP:port). At least 4 GB RAM is recommended.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "2283"},
+        {"key": "UPLOAD", "label": "Photos and videos folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Immich"},
+        {"key": "DATA", "label": "Database and cache directory (SSD recommended)", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  immich-server:",
+        "    image: ghcr.io/immich-app/immich-server:release",
+        "    container_name: {{NAME}}_server",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:2283'",
+        "    environment:",
+        "      - 'DB_PASSWORD={{SECRET}}'",
+        "      - 'DB_USERNAME=postgres'",
+        "      - 'DB_DATABASE_NAME=immich'",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{UPLOAD}}:/data'",
+        "      - '{{UPLOAD}}:/usr/src/app/upload'",
+        "      - '/etc/localtime:/etc/localtime:ro'",
+        "    depends_on:",
+        "      - redis",
+        "      - database",
+        "  immich-machine-learning:",
+        "    image: ghcr.io/immich-app/immich-machine-learning:release",
+        "    container_name: {{NAME}}_machine_learning",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    volumes:",
+        "      - '{{DATA}}/model-cache:/cache'",
+        "  redis:",
+        "    image: docker.io/valkey/valkey:8-bookworm",
+        "    container_name: {{NAME}}_redis",
+        "    restart: unless-stopped",
+        "  database:",
+        "    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0",
+        "    container_name: {{NAME}}_postgres",
+        "    restart: unless-stopped",
+        "    shm_size: 128mb",
+        "    environment:",
+        "      - 'POSTGRES_PASSWORD={{SECRET}}'",
+        "      - 'POSTGRES_USER=postgres'",
+        "      - 'POSTGRES_DB=immich'",
+        "      - 'POSTGRES_INITDB_ARGS=--data-checksums'",
+        "    volumes:",
+        "      - '{{DATA}}/postgres:/var/lib/postgresql/data'"
+      ]
+    },
+    {
+      "id": "crafty", "title": "Crafty Controller", "icon": "crafty-controller", "category": "games",
+      "description": "Minecraft server manager with a web interface: multiple servers (Java, Bedrock, Paper, Forge...), backups, scheduling, console, users. Accessible over HTTPS (self-signed certificate – browser warning must be accepted). Initial login credentials: AppData/crafty/config/default-creds.txt. Game ports: 25500–25600.",
+      "web": {"port_field": "PORT", "scheme": "https"},
+      "fields": [
+        {"key": "PORT", "label": "Web port (HTTPS)", "type": "port", "default": "8444"},
+        {"key": "DATA", "label": "Data folder (servers, backups)", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  crafty:",
+        "    image: registry.gitlab.com/crafty-controller/crafty-4:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8443'",
+        "      - '19132:19132/udp'",
+        "      - '25500-25600:25500-25600'",
+        "    volumes:",
+        "      - '{{DATA}}/backups:/crafty/backups'",
+        "      - '{{DATA}}/logs:/crafty/logs'",
+        "      - '{{DATA}}/servers:/crafty/servers'",
+        "      - '{{DATA}}/config:/crafty/app/config'",
+        "      - '{{DATA}}/import:/crafty/import'"
+      ]
+    },
+    {
+      "id": "emby", "title": "Emby", "icon": "emby", "category": "media",
+      "description": "Media server for movies, series, music, and live TV – Jellyfin and Plex alternative.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8098"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "MEDIA", "label": "Media folder", "type": "path", "default": "{{DATA_ROOT}}/Media"}
+      ],
+      "compose": [
+        "services:",
+        "  emby:",
+        "    image: emby/embyserver:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'UID={{PUID}}'",
+        "      - 'GID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8096'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{MEDIA}}:/media'"
+      ]
+    },
+    {
+      "id": "komga", "title": "Komga", "icon": "komga", "category": "media",
+      "description": "Comic and manga server with reader, OPDS support and Tachiyomi/Mihon integration.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8099"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "subdirs": ["config"]},
+        {"key": "LIBRARY", "label": "Library folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Comics"}
+      ],
+      "compose": [
+        "services:",
+        "  komga:",
+        "    image: gotson/komga:latest",
+        "    container_name: {{NAME}}",
+        "    user: '{{PUID}}:{{PGID}}'",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:25600'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{LIBRARY}}:/data'"
+      ]
+    },
+    {
+      "id": "tautulli", "title": "Tautulli", "icon": "tautulli", "category": "media",
+      "description": "Plex statistics: what is watched, when, and in what quality – with notifications and graphs.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8181"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  tautulli:",
+        "    image: lscr.io/linuxserver/tautulli:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8181'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "deluge", "title": "Deluge", "icon": "deluge", "category": "download",
+      "description": "Easy torrent client with a web interface and extensions. Default password: deluge.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8112"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  deluge:",
+        "    image: lscr.io/linuxserver/deluge:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8112'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "sabnzbd", "title": "SABnzbd", "icon": "sabnzbd", "category": "download",
+      "description": "Usenet (NZB) downloader with automatic repair and extraction, Sonarr/Radarr integration.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8087"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  sabnzbd:",
+        "    image: lscr.io/linuxserver/sabnzbd:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DOWNLOADS}}:/downloads'",
+        "      - '{{DOWNLOADS}}/incomplete:/incomplete-downloads'"
+      ]
+    },
+    {
+      "id": "jackett", "title": "Jackett", "icon": "jackett", "category": "download",
+      "description": "Torrent trackers (trackers) unified search for Sonarr, Radarr and torrent clients.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9117"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  jackett:",
+        "    image: lscr.io/linuxserver/jackett:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:9117'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "flaresolverr", "title": "FlareSolverr", "icon": "flaresolverr", "category": "download",
+      "description": "Accessing Cloudflare-protected pages for Prolarr and Jackett (proxy service, the address: http://SERVER_IP:8191).",
+      "fields": [
+        {"key": "PORT", "label": "Port", "type": "port", "default": "8191"}
+      ],
+      "compose": [
+        "services:",
+        "  flaresolverr:",
+        "    image: ghcr.io/flaresolverr/flaresolverr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'LOG_LEVEL=info'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8191'"
+      ]
+    },
+    {
+      "id": "pairdrop", "title": "PairDrop", "icon": "pairdrop", "category": "cloud",
+      "description": "AirDrop in the browser: file sharing between network devices (phone, laptop, PC) without installation.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3009"}
+      ],
+      "compose": [
+        "services:",
+        "  pairdrop:",
+        "    image: lscr.io/linuxserver/pairdrop:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:3000'"
+      ]
+    },
+    {
+      "id": "grocy", "title": "Grocy", "icon": "grocy", "category": "productivity",
+      "description": "Household record: camera and refrigerator contents, expiration times, shopping list, recipes, housework. Login: admin / admin.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9283"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  grocy:",
+        "    image: lscr.io/linuxserver/grocy:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "vikunja", "title": "Vikunja", "icon": "vikunja", "category": "productivity",
+      "description": "To-do and project management lists with Kanban boards, deadlines, and sharing (Todoist/Trello alternative).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3456"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "1000:1000", "subdirs": ["files", "db"]}
+      ],
+      "compose": [
+        "services:",
+        "  vikunja:",
+        "    image: vikunja/vikunja:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'VIKUNJA_SERVICE_PUBLICURL=http://{{HOSTIP}}:{{PORT}}/'",
+        "      - 'VIKUNJA_SERVICE_JWTSECRET={{SECRET}}'",
+        "      - 'VIKUNJA_DATABASE_TYPE=sqlite'",
+        "      - 'VIKUNJA_DATABASE_PATH=/db/vikunja.db'",
+        "      - 'VIKUNJA_SERVICE_TIMEZONE={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:3456'",
+        "    volumes:",
+        "      - '{{DATA}}/files:/app/vikunja/files'",
+        "      - '{{DATA}}/db:/db'"
+      ]
+    },
+    {
+      "id": "wallos", "title": "Wallos", "icon": "wallos", "category": "productivity",
+      "description": "Subscription tracker: Netflix, Spotify, cloud… how much do you pay monthly, when it expires, with notifications.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8282"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  wallos:",
+        "    image: bellamy/wallos:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/db:/var/www/html/db'",
+        "      - '{{DATA}}/logos:/var/www/html/images/uploads/logos'"
+      ]
+    },
+    {
+      "id": "dozzle", "title": "Dozzle", "icon": "dozzle", "category": "dev",
+      "description": "Live Docker Log Viewer: All container logs in one place, with search and filtering.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8888"}
+      ],
+      "compose": [
+        "services:",
+        "  dozzle:",
+        "    image: amir20/dozzle:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    volumes:",
+        "      - '/var/run/docker.sock:/var/run/docker.sock:ro'"
+      ]
+    },
+    {
+      "id": "speedtest-tracker", "title": "Speedtest Tracker", "icon": "speedtest-tracker", "category": "network",
+      "description": "Hourly internet speed tests with graphs – see if you're getting what you pay for from your provider. Login: admin@example.com / password.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8779"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  speedtest-tracker:",
+        "    image: lscr.io/linuxserver/speedtest-tracker:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'APP_KEY={{APPKEY}}'",
+        "      - 'APP_URL=http://{{HOSTIP}}:{{PORT}}'",
+        "      - 'DB_CONNECTION=sqlite'",
+        "      - 'SPEEDTEST_SCHEDULE=0 * * * *'",
+        "      - 'DISPLAY_TIMEZONE={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "librespeed", "title": "LibreSpeed", "icon": "librespeed", "category": "network",
+      "description": "Quick local network speed test from the browser – for Wi-Fi and wired checks.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8093"}
+      ],
+      "compose": [
+        "services:",
+        "  librespeed:",
+        "    image: lscr.io/linuxserver/librespeed:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'"
+      ]
+    },
+    {
+      "id": "cloudflared", "title": "Cloudflare Tunnel", "icon": "cloudflare", "category": "network",
+      "description": "Secure remote access without port forwarding, with your own domain. Get the token on Cloudflare Zero Trust → Networks → Tunnels page.",
+      "fields": [
+        {"key": "TOKEN", "label": "Tunnel token", "type": "password", "default": "", "min": 20}
+      ],
+      "compose": [
+        "services:",
+        "  cloudflared:",
+        "    image: cloudflare/cloudflared:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    network_mode: host",
+        "    command: 'tunnel --no-autoupdate run --token {{TOKEN}}'"
+      ]
+    },
+    {
+      "id": "duckdns", "title": "DuckDNS", "icon": "duckdns", "category": "network",
+      "description": "Free dynamic DNS: your changing home IP address will always be available with a permanent name (e.g., home.duckdns.org).",
+      "fields": [
+        {"key": "SUBDOMAINS", "label": "Aldomain(s), comma-separated (e.g., home.com)", "type": "text", "default": ""},
+        {"key": "TOKEN", "label": "DuckDNS token", "type": "password", "default": "", "min": 10},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  duckdns:",
+        "    image: lscr.io/linuxserver/duckdns:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'SUBDOMAINS={{SUBDOMAINS}}'",
+        "      - 'TOKEN={{TOKEN}}'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "webtop", "title": "Webtop (Linux asztal)", "icon": "webtop", "category": "dev",
+      "description": "Full Linux desktop environment in the browser – file manager, browser, office applications running on the server.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3010"},
+        {"key": "DATA", "label": "Home folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  webtop:",
+        "    image: lscr.io/linuxserver/webtop:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    shm_size: 1gb",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:3000'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "owncast", "title": "Owncast", "icon": "owncast", "category": "media",
+      "description": "Personal live server (Twitch alternative) tile. From OBS: rtmp://SERVER_IP:1935/live, the stream key on the admin interface (/admin, default password: abc123).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8110"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  owncast:",
+        "    image: owncast/owncast:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "      - '1935:1935'",
+        "    volumes:",
+        "      - '{{DATA}}:/app/data'"
+      ]
+    },
+    {
+      "id": "calibre", "title": "Calibre", "icon": "calibre", "category": "media",
+      "description": "The full Calibre e-book manager desktop application in the browser: conversion, metadata, library management.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8094"},
+        {"key": "DATA", "label": "Configuration and directory map", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  calibre:",
+        "    image: lscr.io/linuxserver/calibre:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "overseerr", "title": "Overseerr", "icon": "overseerr", "category": "media",
+      "description": "Plex movie and TV show request interface: family requests, Sonarr/Radarr downloads.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5056"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  overseerr:",
+        "    image: lscr.io/linuxserver/overseerr:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:5055'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "ombi", "title": "Ombi", "icon": "ombi", "category": "media",
+      "description": "Media request handler for Plex, Jellyfin, and Emby – users can request movies, series, and music.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3579"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  ombi:",
+        "    image: lscr.io/linuxserver/ombi:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:3579'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "nzbget", "title": "NZBGet", "icon": "nzbget", "category": "download",
+      "description": "Fast, low-resource Usenet downloader. Access: nzbget / tegbzn6789.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "6789"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  nzbget:",
+        "    image: lscr.io/linuxserver/nzbget:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:6789'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "pyload", "title": "pyLoad", "icon": "pyload", "category": "download",
+      "description": "Download Manager for storage locations (one-click hosts) with a web interface. Login: pyload / pyload.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8111"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  pyload:",
+        "    image: lscr.io/linuxserver/pyload-ng:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8000'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "mylar3", "title": "Mylar3", "icon": "mylar", "category": "download",
+      "description": "Automatic comic book tracking and download (Sonarr's comic book version).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8091"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"},
+        {"key": "COMICS", "label": "Comic books folder", "type": "path", "default": "{{DATA_ROOT}}/Media/Comics"},
+        {"key": "DOWNLOADS", "label": "Downloads folder", "type": "path", "default": "{{DATA_ROOT}}/Downloads"}
+      ],
+      "compose": [
+        "services:",
+        "  mylar3:",
+        "    image: lscr.io/linuxserver/mylar3:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8090'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{COMICS}}:/comics'",
+        "      - '{{DOWNLOADS}}:/downloads'"
+      ]
+    },
+    {
+      "id": "bookstack", "title": "BookStack", "icon": "bookstack", "category": "productivity",
+      "description": "Simple, beautiful wiki and documentation system organized into books and chapters. Login: admin@admin.com / password.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "6875"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  bookstack:",
+        "    image: lscr.io/linuxserver/bookstack:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'APP_URL=http://{{HOSTIP}}:{{PORT}}'",
+        "      - 'APP_KEY={{APPKEY}}'",
+        "      - 'DB_HOST=bookstack-db'",
+        "      - 'DB_PORT=3306'",
+        "      - 'DB_USERNAME=bookstack'",
+        "      - 'DB_PASSWORD={{SECRET}}'",
+        "      - 'DB_DATABASE=bookstack'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "    depends_on:",
+        "      - bookstack-db",
+        "  bookstack-db:",
+        "    image: lscr.io/linuxserver/mariadb:latest",
+        "    container_name: {{NAME}}-db",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'MYSQL_ROOT_PASSWORD={{SECRET}}'",
+        "      - 'MYSQL_DATABASE=bookstack'",
+        "      - 'MYSQL_USER=bookstack'",
+        "      - 'MYSQL_PASSWORD={{SECRET}}'",
+        "    volumes:",
+        "      - '{{DATA}}/db:/config'"
+      ]
+    },
+    {
+      "id": "wikijs", "title": "Wiki.js", "icon": "wikijs", "category": "productivity",
+      "description": "Modern, fast wiki Markdown editor with search and permission management. Create the admin account on the first launch.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3011"},
+        {"key": "DATA", "label": "Database folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  wiki:",
+        "    image: ghcr.io/requarks/wiki:2",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    depends_on:",
+        "      - db",
+        "    environment:",
+        "      - 'DB_TYPE=postgres'",
+        "      - 'DB_HOST=db'",
+        "      - 'DB_PORT=5432'",
+        "      - 'DB_USER=wikijs'",
+        "      - 'DB_PASS={{SECRET}}'",
+        "      - 'DB_NAME=wiki'",
+        "    ports:",
+        "      - '{{PORT}}:3000'",
+        "  db:",
+        "    image: postgres:16-alpine",
+        "    container_name: {{NAME}}-db",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'POSTGRES_DB=wiki'",
+        "      - 'POSTGRES_USER=wikijs'",
+        "      - 'POSTGRES_PASSWORD={{SECRET}}'",
+        "    volumes:",
+        "      - '{{DATA}}/db:/var/lib/postgresql/data'"
+      ]
+    },
+    {
+      "id": "trilium", "title": "Trilium Notes", "icon": "trilium", "category": "productivity",
+      "description": "Hierarchical knowledge base: tree structure, relationships, encrypted notes, sync with desktop application.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8116"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  trilium:",
+        "    image: triliumnext/trilium:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    volumes:",
+        "      - '{{DATA}}:/home/node/trilium-data'"
+      ]
+    },
+    {
+      "id": "joplin", "title": "Joplin Server", "icon": "joplin", "category": "productivity",
+      "description": "Sync server for Joplin note apps (phone, PC). Login: admin@localhost / admin.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "22300"},
+        {"key": "DATA", "label": "Database folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  app:",
+        "    image: joplin/server:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    depends_on:",
+        "      - db",
+        "    environment:",
+        "      - 'APP_PORT=22300'",
+        "      - 'APP_BASE_URL=http://{{HOSTIP}}:{{PORT}}'",
+        "      - 'DB_CLIENT=pg'",
+        "      - 'POSTGRES_HOST=db'",
+        "      - 'POSTGRES_PORT=5432'",
+        "      - 'POSTGRES_DATABASE=joplin'",
+        "      - 'POSTGRES_USER=joplin'",
+        "      - 'POSTGRES_PASSWORD={{SECRET}}'",
+        "    ports:",
+        "      - '{{PORT}}:22300'",
+        "  db:",
+        "    image: postgres:16-alpine",
+        "    container_name: {{NAME}}-db",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'POSTGRES_DB=joplin'",
+        "      - 'POSTGRES_USER=joplin'",
+        "      - 'POSTGRES_PASSWORD={{SECRET}}'",
+        "    volumes:",
+        "      - '{{DATA}}/db:/var/lib/postgresql/data'"
+      ]
+    },
+    {
+      "id": "kanboard", "title": "Kanboard", "icon": "kanboard", "category": "productivity",
+      "description": "Minimalist Kanban project management boards with tasks, deadlines, and milestones. Login: admin / admin.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8113"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  kanboard:",
+        "    image: kanboard/kanboard:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/var/www/app/data'",
+        "      - '{{DATA}}/plugins:/var/www/app/plugins'"
+      ]
+    },
+    {
+      "id": "kitchenowl", "title": "KitchenOwl", "icon": "kitchenowl", "category": "productivity",
+      "description": "Shared shopping list, recipes, meal plan and expense tracking for the family, with a mobile app.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8114"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  kitchenowl:",
+        "    image: tombursch/kitchenowl:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'JWT_SECRET_KEY={{SECRET}}'",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'"
+      ]
+    },
+    {
+      "id": "etherpad", "title": "Etherpad", "icon": "etherpad", "category": "productivity",
+      "description": "Real-time collaborative editing in the browser – multiple users can write to the same document simultaneously.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9001"},
+        {"key": "PASSWORD", "label": "Administrator password (/admin)", "type": "password", "default": "", "min": 8},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "5001:0"}
+      ],
+      "compose": [
+        "services:",
+        "  etherpad:",
+        "    image: etherpad/etherpad:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'ADMIN_PASSWORD={{PASSWORD}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:9001'",
+        "    volumes:",
+        "      - '{{DATA}}:/opt/etherpad-lite/var'"
+      ]
+    },
+    {
+      "id": "drawio", "title": "draw.io", "icon": "draw-io", "category": "productivity",
+      "description": "Diagram Editor: Flowcharts, network diagrams, UML, organizational charts – fully local, without data transfer.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8100"}
+      ],
+      "compose": [
+        "services:",
+        "  drawio:",
+        "    image: jgraph/drawio:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'"
+      ]
+    },
+    {
+      "id": "twofauth", "title": "2FAuth", "icon": "2fauth", "category": "network",
+      "description": "Personal two-factor authentication (2FA) code manager in the browser – the web-based, savable alternative to the mobile authentication app.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8109"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "1000:1000"}
+      ],
+      "compose": [
+        "services:",
+        "  2fauth:",
+        "    image: 2fauth/2fauth:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'APP_KEY={{APPKEY}}'",
+        "      - 'APP_URL=http://{{HOSTIP}}:{{PORT}}'",
+        "    ports:",
+        "      - '{{PORT}}:8000'",
+        "    volumes:",
+        "      - '{{DATA}}:/2fauth'"
+      ]
+    },
+    {
+      "id": "smokeping", "title": "SmokePing", "icon": "smokeping", "category": "network",
+      "description": "Long-term delay and packet loss measurement with graphs (internet, router, servers).",
+      "web": {"port_field": "PORT", "path": "/smokeping/smokeping.cgi"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8104"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  smokeping:",
+        "    image: lscr.io/linuxserver/smokeping:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'",
+        "      - '{{DATA}}/data:/data'"
+      ]
+    },
+    {
+      "id": "zigbee2mqtt", "title": "Zigbee2MQTT", "icon": "zigbee2mqtt", "category": "smarthome",
+      "description": "Zigbee devices (sensors, lights, switches) independent manufacturer control via USB Zigbee adapter over MQTT. The adapter must be mounted!",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8102"},
+        {"key": "DEVICE", "label": "Zigbee adapter (e.g., /dev/ttyUSB0 or /dev/ttyACM0)", "type": "path", "default": "/dev/ttyUSB0", "create": false},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  zigbee2mqtt:",
+        "    image: koenkk/zigbee2mqtt:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    devices:",
+        "      - '{{DEVICE}}:/dev/ttyACM0'",
+        "    volumes:",
+        "      - '{{DATA}}:/app/data'",
+        "      - '/run/udev:/run/udev:ro'"
+      ]
+    },
+    {
+      "id": "homebridge", "title": "Homebridge", "icon": "homebridge", "category": "smarthome",
+      "description": "Cannot display non-HomeKit compatible smart devices (Xiaomi, Tuya, Ring…) in the Apple Home app. Login: admin / admin.",
+      "web": {"port": 8581},
+      "open_ports": ["8581/tcp"],
+      "fields": [
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  homebridge:",
+        "    image: homebridge/homebridge:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    network_mode: host",
+        "    volumes:",
+        "      - '{{DATA}}:/homebridge'"
+      ]
+    },
+    {
+      "id": "scrypted", "title": "Scrypted", "icon": "scrypted", "category": "smarthome",
+      "description": "Camera Manager: Connection to IP cameras (Ring, Hikvision, Reolink…) to Apple Home, Google Home and Alexa with low latency. Accessible over HTTPS.",
+      "web": {"port": 10443, "scheme": "https"},
+      "open_ports": ["10443/tcp"],
+      "fields": [
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  scrypted:",
+        "    image: ghcr.io/koush/scrypted:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    network_mode: host",
+        "    volumes:",
+        "      - '{{DATA}}:/server/volume'"
+      ]
+    },
+    {
+      "id": "forgejo", "title": "Forgejo", "icon": "forgejo", "category": "dev",
+      "description": "Community-developed, lightweight Git server (the independent, nonprofit branch of Gitea) with issues, pull requests, and CI.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3003"},
+        {"key": "SSH_PORT", "label": "SSH port", "type": "port", "default": "2223"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  forgejo:",
+        "    image: codeberg.org/forgejo/forgejo:11",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'USER_UID={{PUID}}'",
+        "      - 'USER_GID={{PGID}}'",
+        "    ports:",
+        "      - '{{PORT}}:3000'",
+        "      - '{{SSH_PORT}}:22'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/data'",
+        "      - '/etc/localtime:/etc/localtime:ro'"
+      ]
+    },
+    {
+      "id": "jenkins", "title": "Jenkins", "icon": "jenkins", "category": "dev",
+      "description": "Automation and CI/CD server with thousands of extensions. The first password is found in the container log.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8105"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "1000:1000"}
+      ],
+      "compose": [
+        "services:",
+        "  jenkins:",
+        "    image: jenkins/jenkins:lts",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/jenkins_home'"
+      ]
+    },
+    {
+      "id": "homepage", "title": "Homepage", "icon": "homepage", "category": "dev",
+      "description": "Customizable home screen widgets and service integrations (with YAML configuration) – for advanced users.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "3012"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  homepage:",
+        "    image: ghcr.io/gethomepage/homepage:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'HOMEPAGE_ALLOWED_HOSTS={{HOSTIP}}:{{PORT}},localhost:{{PORT}}'",
+        "    ports:",
+        "      - '{{PORT}}:3000'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/app/config'",
+        "      - '/var/run/docker.sock:/var/run/docker.sock:ro'"
+      ]
+    },
+    {
+      "id": "heimdall", "title": "Heimdall", "icon": "heimdall", "category": "dev",
+      "description": "Simple, beautiful link collection home page for your applications, with a search function.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8115"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  heimdall:",
+        "    image: lscr.io/linuxserver/heimdall:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}/config:/config'"
+      ]
+    },
+    {
+      "id": "netdata", "title": "Netdata", "icon": "netdata", "category": "dev",
+      "description": "Detailed, real-time system and container monitoring with thousands of metrics per second. Uses host network.",
+      "web": {"port": 19999},
+      "open_ports": ["19999/tcp"],
+      "fields": [
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  netdata:",
+        "    image: netdata/netdata:stable",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    network_mode: host",
+        "    pid: host",
+        "    cap_add:",
+        "      - SYS_PTRACE",
+        "      - SYS_ADMIN",
+        "    security_opt:",
+        "      - apparmor:unconfined",
+        "    volumes:",
+        "      - '{{DATA}}/config:/etc/netdata'",
+        "      - '{{DATA}}/lib:/var/lib/netdata'",
+        "      - '{{DATA}}/cache:/var/cache/netdata'",
+        "      - '/:/host/root:ro,rslave'",
+        "      - '/etc/passwd:/host/etc/passwd:ro'",
+        "      - '/etc/group:/host/etc/group:ro'",
+        "      - '/etc/localtime:/etc/localtime:ro'",
+        "      - '/proc:/host/proc:ro'",
+        "      - '/sys:/host/sys:ro'",
+        "      - '/etc/os-release:/host/etc/os-release:ro'",
+        "      - '/var/log:/host/var/log:ro'",
+        "      - '/var/run/docker.sock:/var/run/docker.sock:ro'"
+      ]
+    },
+    {
+      "id": "glances", "title": "Glances", "icon": "glances", "category": "dev",
+      "description": "Easy, comprehensive system monitoring web interface (CPU, memory, disks, network, containers, sensors).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "61208"}
+      ],
+      "compose": [
+        "services:",
+        "  glances:",
+        "    image: nicolargo/glances:latest-full",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    pid: host",
+        "    environment:",
+        "      - 'GLANCES_OPT=-w'",
+        "      - 'TZ={{TZ}}'",
+        "    ports:",
+        "      - '{{PORT}}:61208'",
+        "    volumes:",
+        "      - '/var/run/docker.sock:/var/run/docker.sock:ro'",
+        "      - '/etc/os-release:/etc/os-release:ro'"
+      ]
+    },
+    {
+      "id": "prometheus", "title": "Prometheus", "icon": "prometheus", "category": "dev",
+      "description": "Time series metrics collector and alarm system (with Grafana for industrial standard).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "9092"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "65534:65534"}
+      ],
+      "compose": [
+        "services:",
+        "  prometheus:",
+        "    image: prom/prometheus:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:9090'",
+        "    volumes:",
+        "      - '{{DATA}}:/prometheus'"
+      ]
+    },
+    {
+      "id": "influxdb", "title": "InfluxDB", "icon": "influxdb", "category": "database",
+      "description": "Time series database for sensor data, smart home, metrics (e.g., Home Assistant, Grafana). The setup starts on the web interface.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web / API port", "type": "port", "default": "8106"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  influxdb:",
+        "    image: influxdb:2",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8086'",
+        "    volumes:",
+        "      - '{{DATA}}/data:/var/lib/influxdb2'",
+        "      - '{{DATA}}/config:/etc/influxdb2'"
+      ]
+    },
+    {
+      "id": "mongodb", "title": "MongoDB", "icon": "mongodb", "category": "database",
+      "description": "Document-based NoSQL database for other applications (user: root).",
+      "fields": [
+        {"key": "PORT", "label": "Port", "type": "port", "default": "27017"},
+        {"key": "PASSWORD", "label": "Root password", "type": "password", "default": "", "min": 8},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  mongodb:",
+        "    image: mongo:7",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'MONGO_INITDB_ROOT_USERNAME=root'",
+        "      - 'MONGO_INITDB_ROOT_PASSWORD={{PASSWORD}}'",
+        "    ports:",
+        "      - '{{PORT}}:27017'",
+        "    volumes:",
+        "      - '{{DATA}}:/data/db'"
+      ]
+    },
+    {
+      "id": "redis", "title": "Redis", "icon": "redis", "category": "database",
+      "description": "Fast in-memory database and cache for other applications, password protected.",
+      "fields": [
+        {"key": "PORT", "label": "Port", "type": "port", "default": "6379"},
+        {"key": "PASSWORD", "label": "Password", "type": "password", "default": "", "min": 8},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  redis:",
+        "    image: redis:7-alpine",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    command: ['redis-server', '--appendonly', 'yes', '--requirepass', '{{PASSWORD}}']",
+        "    ports:",
+        "      - '{{PORT}}:6379'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'"
+      ]
+    },
+    {
+      "id": "phpmyadmin", "title": "phpMyAdmin", "icon": "phpmyadmin", "category": "database",
+      "description": "MySQL/MariaDB databases management from the browser (provide the server address upon login).",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8107"}
+      ],
+      "compose": [
+        "services:",
+        "  phpmyadmin:",
+        "    image: phpmyadmin:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PMA_ARBITRARY=1'",
+        "    ports:",
+        "      - '{{PORT}}:80'"
+      ]
+    },
+    {
+      "id": "pgadmin", "title": "pgAdmin", "icon": "pgadmin", "category": "database",
+      "description": "PostgreSQL official web interface: queries, tables, backups.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8108"},
+        {"key": "EMAIL", "label": "Login email address", "type": "text", "default": "admin@example.com"},
+        {"key": "PASSWORD", "label": "Password", "type": "password", "default": "", "min": 8},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}", "chown": "5050:5050"}
+      ],
+      "compose": [
+        "services:",
+        "  pgadmin:",
+        "    image: dpage/pgadmin4:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    environment:",
+        "      - 'PGADMIN_DEFAULT_EMAIL={{EMAIL}}'",
+        "      - 'PGADMIN_DEFAULT_PASSWORD={{PASSWORD}}'",
+        "    ports:",
+        "      - '{{PORT}}:80'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/lib/pgadmin'"
+      ]
+    },
+    {
+      "id": "grass", "title": "Grass", "icon": "grass", "category": "network",
+      "description": "Grass node (grass.io): Shares a portion of your unused internet bandwidth with the Grass network (for public website data collection), receiving Grass points in return. The official Grass Linux application runs within it, built directly from the grass.io download, and automatically updates on every startup. After installation, open it and sign in with your Grass account (Sign in) – your password will not be stored in LapiOS. The first installation takes 1-3 minutes (building).",
+      "build": "grass",
+      "build_source": "files.grass.io (official grass.io Linux installer)",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "5810"},
+        {"key": "DATA", "label": "Data folder (login, settings)", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  grass:",
+        "    image: lapios-local/grass:latest",
+        "    build: ./build",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5800'",
+        "    environment:",
+        "      - 'USER_ID={{PUID}}'",
+        "      - 'GROUP_ID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'KEEP_APP_RUNNING=1'",
+        "    volumes:",
+        "      - '{{DATA}}:/config'"
+      ]
+    },
+    {
+      "id": "registry", "title": "Docker Registry", "icon": "docker", "category": "dev",
+      "description": "Custom Docker image repository on the local network (push/pull: SERVER_IP:port/name). Runs over HTTP – insecure-registries setting is required on clients.",
+      "fields": [
+        {"key": "PORT", "label": "Port", "type": "port", "default": "5002"},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  registry:",
+        "    image: registry:2",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:5000'",
+        "    volumes:",
+        "      - '{{DATA}}:/var/lib/registry'"
+      ]
+    }
+  ]
+}
