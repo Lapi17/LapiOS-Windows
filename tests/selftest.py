@@ -6,6 +6,7 @@ import http.cookiejar
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -967,6 +968,16 @@ def run_api(a, base, fs):
     check("Own logo: SVG and other files rejected", lambda: a.req("PUT", "/api/settings/logo",
           b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')[0] == 400
           and a.req("PUT", "/api/settings/logo", b"MZ" + b"\x00" * 100)[0] == 400)
+    up = {}
+    check("Shortcut icon: own image uploaded and served", lambda: up.update(a.req("PUT", "/api/settings/icon", png)[1]) or (
+          re.match(r"^upload:[a-f0-9]{16}$", up.get("icon", "")) is not None
+          and (lambda r: r[0] == 200 and r[1] == png and r[2].get("Content-Type") == "image/png")(
+              a.req("GET", "/api/icons/" + up["icon"][7:], raw=True))
+          and Client(base).req("GET", "/api/icons/" + up["icon"][7:], raw=True)[0] == 401))
+    check("Shortcut icon: SVG rejected, bad id 404, saved in a shortcut", lambda: a.req("PUT", "/api/settings/icon", b"<svg onload=alert(1)>")[0] == 400
+          and a.req("GET", "/api/icons/..%2Fconfig.json", raw=True)[0] == 404
+          and a.req("PUT", "/api/settings", {"quick_links": [{"name": "Fájlok", "url": "https://drive.example.com", "icon": up.get("icon", "")}]})[0] == 200
+          and a.req("PUT", "/api/settings", {"quick_links": []})[0] == 200)
     check("Own logo: only administrators can change it", lambda: Client(base).req("PUT", "/api/settings/logo", png)[0] == 401)
     check("Default name and logo restored", lambda: a.req("DELETE", "/api/settings/logo")[0] == 200
           and a.req("PUT", "/api/settings", {"brand_name": ""})[0] == 200

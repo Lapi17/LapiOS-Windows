@@ -85,7 +85,7 @@ PUBLIC = {("GET", "/api/auth/status"), ("POST", "/api/auth/login"), ("POST", "/a
 # Endpoints accessible by normal (non-administrator) users: (method, route, prefix-e)
 USER_RULES = [
     ("GET", "/api/system/info", False), ("GET", "/api/system/live", False), ("GET", "/api/system/history", False),
-    ("GET", "/api/system/ping", False), ("GET", "/api/apps/tiles", False), ("*", "/api/files/", True), ("*", "/api/trash", True),
+    ("GET", "/api/system/ping", False), ("GET", "/api/apps/tiles", False), ("GET", "/api/icons/", True), ("*", "/api/files/", True), ("*", "/api/trash", True),
     ("*", "/api/shares", True), ("GET", "/api/jobs", True), ("GET", "/api/settings", False),
     ("*", "/api/auth/", True),
 ]

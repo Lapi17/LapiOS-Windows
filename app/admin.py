@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import threading
@@ -417,6 +418,7 @@ def settings_put(data: dict = Body(...)):
         patch["tile_order"] = list(dict.fromkeys(order))
     if "quick_links" in data:
         patch["quick_links"] = _clean_links(data["quick_links"])
+        _prune_icons(patch["quick_links"])
     if "file_bookmarks" in data:
         marks = data["file_bookmarks"]
         if not isinstance(marks, list) or len(marks) > 200 or not all(
@@ -537,6 +539,66 @@ def logo_get():
     if mime not in {m for _b, m in LOGO_TYPES} | {"image/webp"}:
         mime = "application/octet-stream"
     return FileResponse(LOGO, media_type=mime, headers={"Cache-Control": "public, max-age=86400",
+                                                         "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
+ICONS_DIR = os.path.join(core.DATA_DIR, "icons")
+ICON_ID_RE = re.compile(r"^[a-f0-9]{16}$")
+
+
+def _prune_icons(links):
+    """Uploaded shortcut icons no longer used by any shortcut are deleted (fresh uploads are kept for an hour,
+    the dialog may still be open)."""
+    used = {str(link.get("icon", ""))[7:] for link in links if str(link.get("icon", "")).startswith("upload:")}
+    try:
+        names = os.listdir(ICONS_DIR)
+    except OSError:
+        return
+    for n in names:
+        base = n.split(".")[0]
+        p = os.path.join(ICONS_DIR, n)
+        try:
+            if base not in used and time.time() - os.path.getmtime(p) > 3600:
+                os.remove(p)
+        except OSError:
+            pass
+
+
+@router.put("/api/settings/icon")
+async def icon_upload(request: Request):
+    """Own icon for a shortcut: raster image checked by its content (no SVG), max. 1 MB."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > 1024 * 1024:
+            core.fail("The icon is too large (max. 1 MB).", 413)
+    mime = _logo_type(bytes(data[:16]))
+    if not mime:
+        core.fail("The icon must be a PNG, JPEG, WebP or GIF image.")
+    os.makedirs(ICONS_DIR, exist_ok=True)
+    iid = secrets.token_hex(8)
+    with open(os.path.join(ICONS_DIR, iid), "wb") as f:
+        f.write(data)
+    with open(os.path.join(ICONS_DIR, iid + ".type"), "w") as f:
+        f.write(mime)
+    return {"icon": "upload:" + iid}
+
+
+@router.get("/api/icons/{iid}")
+def icon_get(iid: str):
+    if not ICON_ID_RE.match(iid):
+        core.fail("Not found.", 404)
+    path = os.path.join(ICONS_DIR, iid)
+    if not os.path.isfile(path):
+        core.fail("Not found.", 404)
+    try:
+        with open(path + ".type") as f:
+            mime = f.read().strip()
+    except OSError:
+        mime = ""
+    if mime not in {m for _b, m in LOGO_TYPES} | {"image/webp"}:
+        mime = "application/octet-stream"
+    return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=604800, immutable",
                                                          "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 

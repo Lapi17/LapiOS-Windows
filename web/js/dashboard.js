@@ -286,21 +286,53 @@ Pages.dashboard = {
     const tilesEl = $('#d-tiles', el);
     const linkMenu = (l, i, x, y) => Ctx.open(x, y, [
       { label: 'Open in new tab', icon: 'external', action: () => window.open(l.url, '_blank', 'noopener') },
+      { label: 'Edit', icon: 'edit', action: () => linkDialog(l, i) },
       { label: 'Remove', icon: 'trash', danger: true, action: async () => {
         try { await saveLinks(((State.settings && State.settings.quick_links) || []).filter((_, j) => j !== i)); loadTiles(); } catch (e) { toastErr(e); }
       } },
     ]);
-    const addLink = async () => {
-      const v = await formDlg('New shortcut', [
-        { name: 'name', label: 'Name', placeholder: 'pl. Router' },
-        { name: 'url', label: 'Address', placeholder: 'http://192.168.0.1' },
-        { name: 'icon', label: 'Icon (optional)', placeholder: 'pl. openwrt, synology, proxmox – or image URL' },
-      ], { ok: 'Add', icon: 'link' });
-      if (!v || !v.name || !v.url) return;
-      let url = v.url.trim();
-      if (!/^[a-z]+:\/\//i.test(url)) url = 'http://' + url;
-      try { await saveLinks([...((State.settings && State.settings.quick_links) || []), { name: v.name.trim(), url, icon: v.icon.trim() }]); loadTiles(); } catch (e) { toastErr(e); }
+    /* new or edited shortcut; the icon can be a name (openwrt), an image URL or an own uploaded image */
+    const linkDialog = async (link = null, index = -1) => {
+      const body = h(`<div>
+        <div class="field"><label>Name</label><input class="input" name="name" placeholder="pl. Router"></div>
+        <div class="field"><label>Address</label><input class="input" name="url" placeholder="http://192.168.0.1"></div>
+        <div class="field"><label>Icon (optional)</label><div class="row"><div data-prev style="width:40px;height:40px;flex:none"></div>
+          <input class="input grow" name="icon" placeholder="pl. openwrt, synology, proxmox – or image URL">
+          <button class="btn" type="button" data-up>${icon('upload', 'sm')} Upload image…</button></div>
+          <div class="hint">Own image: PNG, JPEG, WebP or GIF, max. 1 MB.</div>
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-file></div></div>`);
+      const f = n => $(`[name="${n}"]`, body);
+      f('name').value = link ? link.name : '';
+      f('url').value = link ? link.url : '';
+      f('icon').value = link ? (link.icon || '') : '';
+      const prev = () => { $('[data-prev]', body).innerHTML = appIcon(f('icon').value.trim(), f('name').value || '?'); };
+      prev();
+      f('icon').oninput = debounce(prev, 300);
+      f('name').oninput = debounce(prev, 300);
+      $('[data-up]', body).onclick = () => $('[data-file]', body).click();
+      $('[data-file]', body).onchange = async e => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        const btn = $('[data-up]', body);
+        btn.classList.add('loading');
+        try { f('icon').value = (await api('/api/settings/icon', { method: 'PUT', body: file, contentType: 'application/octet-stream' })).icon; prev(); } catch (err) { toastErr(err); } finally { btn.classList.remove('loading'); }
+      };
+      const save = async () => {
+        const name = f('name').value.trim();
+        let url = f('url').value.trim();
+        if (!name || !url) { toast('Name and address are required.', 'err'); return false; }
+        if (!/^[a-z]+:\/\//i.test(url)) url = 'http://' + url;
+        const list = [...((State.settings && State.settings.quick_links) || [])];
+        const item = { name, url, icon: f('icon').value.trim() };
+        if (index >= 0) list[index] = item; else list.push(item);
+        await saveLinks(list);
+        loadTiles();
+      };
+      await Modal.open({ title: link ? 'Edit shortcut' : 'New shortcut', icon: 'link', body,
+        buttons: [{ label: 'Cancel', value: null }, { label: link ? 'Save' : 'Add', cls: 'primary', action: save }] });
     };
+    const addLink = () => linkDialog();
     let lastTiles = '';
     let dragEl = null;
     /* drag and drop rearrangement (only administrator): the order is saved to settings, the same on every device */

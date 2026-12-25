@@ -408,7 +408,8 @@ function appIcon(iconName, title, cls = '') {
   const fallback = `<div class="app-icon letter ${cls}" style="background:linear-gradient(135deg,${color},${color}99)">${letter}</div>`;
   if (!iconName) return fallback;
   let src = iconName;
-  if (!/^https?:\/\//.test(src)) src = ICON_CDN + encodeURIComponent(String(iconName).toLowerCase()) + '.png';
+  if (/^upload:[a-f0-9]{16}$/.test(src)) src = '/api/icons/' + src.slice(7);  /* own uploaded icon */
+  else if (!/^https?:\/\//.test(src)) src = ICON_CDN + encodeURIComponent(String(iconName).toLowerCase()) + '.png';
   return `<img class="app-icon ${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(fallback)}">`;
 }
 /* icon cannot be loaded instead of a letter icon (inline without onerror, due to strict CSP) */

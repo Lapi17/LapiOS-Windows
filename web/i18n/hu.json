@@ -2073,5 +2073,11 @@
 "The name can be at most 30 characters.": "A név legfeljebb 30 karakter lehet.",
 "The logo is too large (max. 1 MB).": "A logó túl nagy (legfeljebb 1 MB).",
 "The logo must be a PNG, JPEG, WebP or GIF image.": "A logó PNG, JPEG, WebP vagy GIF kép lehet.",
-"No own logo.": "Nincs saját logó."
+"No own logo.": "Nincs saját logó.",
+"Upload image…": "Kép feltöltése…",
+"Own image: PNG, JPEG, WebP or GIF, max. 1 MB.": "Saját kép: PNG, JPEG, WebP vagy GIF, legfeljebb 1 MB.",
+"Edit shortcut": "Parancsikon szerkesztése",
+"Name and address are required.": "A név és a cím kötelező.",
+"The icon is too large (max. 1 MB).": "Az ikon túl nagy (legfeljebb 1 MB).",
+"The icon must be a PNG, JPEG, WebP or GIF image.": "Az ikon PNG, JPEG, WebP vagy GIF kép lehet."
 }
