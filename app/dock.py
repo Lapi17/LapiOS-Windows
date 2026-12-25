@@ -8,7 +8,7 @@ import shutil
 import threading
 import time
 
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body, HTTPException, Request
 
 import core
 import sysinfo
@@ -59,6 +59,37 @@ def client(required=True):
 
 def api():
     return client().api
+
+
+def engine_running():
+    c = client(required=False)
+    if c:
+        try:
+            c.ping()
+            return True
+        except Exception:  # stopped since the last request
+            reset_client()
+    return False
+
+
+def wait_for_engine(job, timeout=240):
+    """Windows, before an application is started: Docker Desktop does not run until somebody starts it - start it here,
+    and wait for its engine."""
+    if not core.IS_WINDOWS or engine_running():
+        return
+    job.log("Docker is not running - starting Docker Desktop…")
+    try:
+        windocker.start_desktop()
+    except HTTPException as e:
+        raise RuntimeError(e.detail)
+    reset_client()
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(3)
+        if engine_running():
+            job.log("Docker is running.")
+            return
+    raise RuntimeError("Docker Desktop did not start in time. Open it on the computer running LapiOS and check its message.")
 
 
 def check_id(cid):
@@ -521,6 +552,13 @@ def _external_projects(conts):
     return info
 
 
+def _own_files(d):
+    """Does the stack folder hold more than LapiOS puts there (build recipe, env files, folders of an application
+    installed before 1.5.0)? Then the relative paths of its compose file mean this folder."""
+    known = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "lapios.json", ".env"}
+    return any(n not in known and not re.search(r"\.(bak|tmp|part)$", n) for n in os.listdir(d))
+
+
 def stack_command(name):
     """The compose command is based on a specific stack (owned or external)."""
     cmd = compose_cmd()
@@ -529,7 +567,7 @@ def stack_command(name):
     d = stack_dir(name)
     f = find_compose(d)
     if f:
-        if core.IS_WINDOWS and not os.path.isdir(os.path.join(d, "build")):
+        if core.IS_WINDOWS and not _own_files(d):
             # Relative folders (./data) must not land in the protected LapiOS folder: the containers work with the
             # rights of the user running Docker Desktop, who has no access there
             root = core.config.settings.get("data_root") or core.DEFAULT_SETTINGS["data_root"]
@@ -780,6 +818,10 @@ def stack_action(name: str, data: dict = Body(...)):
               "update": "Update", "remove": "Remove"}
 
     def work(job):
+        if action in ("start", "restart", "update"):
+            wait_for_engine(job)
+        elif core.IS_WINDOWS and not engine_running():
+            raise RuntimeError("Docker is not accessible. Install or start Docker Desktop.")
         for step in steps[action]:
             rc = core.stream_command(job, base + step, cwd=cwd)
             if rc != 0:

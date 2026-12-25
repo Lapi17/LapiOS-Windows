@@ -134,7 +134,8 @@ def status(fresh: int = 0):
     _supported()
     info = dict(latest(bool(fresh)))
     cur, new = _ver(core.VERSION), _ver(info["version"])
-    info.update(current=core.VERSION, available=bool(cur and new and new > cur and info["zip"] and info["sig"]))
+    newer = bool(cur and new and new > cur)
+    info.update(current=core.VERSION, newer=newer, available=bool(newer and info["zip"] and info["sig"]))
     try:
         with open(LOG, encoding="utf-8", errors="replace") as f:
             info["log"] = core.strip_ansi(f.read()[-20000:])

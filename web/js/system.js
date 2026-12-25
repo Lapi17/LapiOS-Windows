@@ -942,6 +942,8 @@ Pages.system = {
       box.innerHTML = `<dl class="kv mb"><dt>Installed</dt><dd><b>${esc(r.current)}</b></dd><dt>Latest on GitHub</dt><dd><b>${esc(r.version || '–')}</b>
           ${r.published ? `<span class="muted small"> · ${fmt.date(Date.parse(r.published) / 1000)}</span>` : ''}${r.page ? ` · <a href="${esc(r.page)}" target="_blank" rel="noopener">GitHub</a>` : ''}</dd></dl>
         ${r.available ? `<div class="row mb"><button class="btn primary" id="gh-go">${icon('download', 'sm')} Update to ${esc(r.version)}</button></div>`
+          : r.newer ? `<div class="row mb"><span class="badge warn">Newer version available</span></div>
+            <div class="small mb">This version has no signed package yet, so it cannot be installed from here. Try again later, or download the installer from GitHub.</div>`
           : `<div class="row mb"><span class="badge ok">${icon('check', 'sm')} Up to date</span></div>`}
         ${r.notes && r.available ? `<pre class="pre tiny" style="max-height:220px;white-space:pre-wrap">${esc(r.notes)}</pre>` : ''}
         <div class="hint">Only packages signed with the LapiOS release key are installed. The update replaces the program files; settings, accounts and apps stay.</div>`;

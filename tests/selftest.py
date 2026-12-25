@@ -120,6 +120,18 @@ def unit_tests(tmp):
               and not csettings.is_host_path("volume_name") and csettings.show_host_path("/run/desktop/mnt/host/c/Users/x") == "C:/Users/x"
               and csettings.show_host_path("C:\\a\\b") == "C:/a/b" and csettings.show_host_path("/var/run/docker.sock") == "/var/run/docker.sock")
         import vpn
+        def t_engine():
+            import types
+            log, state, old = [], {"up": False}, (dock.engine_running, windocker.start_desktop, dock.time)
+            dock.engine_running = lambda: state["up"]
+            windocker.start_desktop = lambda: state.update(up=True)
+            dock.time = types.SimpleNamespace(time=time.time, sleep=lambda s: None)
+            try:
+                dock.wait_for_engine(types.SimpleNamespace(log=log.append))
+            finally:
+                dock.engine_running, windocker.start_desktop, dock.time = old
+            return len(log) == 2 and state["up"]
+        check("Windows: starting an application starts Docker Desktop first", t_engine)
         check("Windows: VPN key folder stays in its place", lambda: all(os.path.dirname(os.path.dirname(vpn.key_dir(
               {"project": a}, b))) == os.path.join(core.DATA_DIR, "vpn") for a, b in (("..", "x"), ("x", ".."), ("a/../..", "b\\.."), (".", "."))))
         check("Windows: other names of the drives need confirmation too", lambda: all(dock.sensitive_host_path(p) for p in (

@@ -74,7 +74,7 @@ $env:LAPIOS_PORT = 8090; .\install.ps1
 - The ports of the apps are opened in Windows Firewall for private and domain networks. If another device cannot connect,
   see the network setting under Requirements.
 
-To update, click **Update** in **System > Updates from GitHub** (only packages signed with the LapiOS release key are installed), or download the new version and run `install.cmd` again. If LapiOS is already installed, only the program files are replaced (quick update); set `FULL=1` for a complete reinstallation. Your accounts, settings and apps are kept.
+To update, click **Update** in **System > Updates from GitHub** (only packages signed with the LapiOS release key are installed), or download the new version and run `install.cmd` again. If LapiOS is already installed, only the program files are replaced (quick update); set `FULL=1` for a complete reinstallation. Your accounts, settings and apps are kept. You can update from any earlier version directly to the latest one. Without internet the update stops before changing anything, and if the new version does not start, the previous one is put back.
 
 | What | Where |
 | --- | --- |

@@ -17,7 +17,38 @@ $ConfFile = Join-Path $AppDir 'lapios-service.json'
 function Step($t) { Write-Host ''; Write-Host "==> $t" -ForegroundColor Cyan }
 function Ok($t)   { Write-Host "  + $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "  ! $t" -ForegroundColor Yellow }
-function Die($t)  { Write-Host ''; Write-Host "ERROR: $t" -ForegroundColor Red; exit 1 }
+$script:Rollback = $false
+$PrevDir = Join-Path $AppDir 'previous'
+$Wheels = $null
+# If the new version cannot be installed completely or does not start, the previous program files are put back
+function Restore-Previous {
+  if ($script:Wheels -and (Test-Path $script:Wheels)) { Remove-Item $script:Wheels -Recurse -Force -ErrorAction SilentlyContinue }
+  if (-not $script:Rollback) { return }
+  $script:Rollback = $false
+  Warn 'The update failed - restoring the previous version...'
+  try {
+    Stop-LapiOS
+    foreach ($d in 'app', 'web', 'tests', 'requirements-windows.txt', 'uninstall.ps1') {
+      $old = Join-Path $PrevDir $d
+      if (Test-Path $old) {
+        if (Test-Path (Join-Path $AppDir $d)) { Remove-Item (Join-Path $AppDir $d) -Recurse -Force }
+        Move-Item $old (Join-Path $AppDir $d)
+      }
+    }
+    Remove-Item $PrevDir -Recurse -Force
+    Start-ScheduledTask -TaskName $Task
+    Warn 'The previous version is running again. Your settings and applications are unchanged.'
+  } catch { Warn "The previous version could not be restored: $($_.Exception.Message)" }
+}
+function Stop-LapiOS {
+  Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 2
+  Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine -like "*$AppDir\app\main.py*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+function Die($t)  { Write-Host ''; Write-Host "ERROR: $t" -ForegroundColor Red; Restore-Previous; exit 1 }
+trap { Die $_.Exception.Message }
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Die 'Run as administrator (double-click install.cmd).' }
@@ -74,8 +105,11 @@ if ($Mode -eq 'Update' -and $env:FULL -ne '1' -and (Get-ScheduledTask -TaskName 
   $cfgFile = Join-Path $AppDir 'venv\pyvenv.cfg'
   $baseHome = if (Test-Path $cfgFile) { (Select-String -Path $cfgFile -Pattern '^home = (.+)$').Matches[0].Groups[1].Value } else { '' }
   if ($baseHome -and (Test-ProtectedPath (Join-Path $baseHome 'python.exe'))) {
-    & (Join-Path $AppDir 'venv\Scripts\python.exe') -c 'import fastapi, uvicorn, psutil, winpty' 2>$null
-    if ($LASTEXITCODE -eq 0) { $Quick = $true }
+    # A damaged environment prints an error here, which must lead to the complete installation, not stop the installer
+    try {
+      & (Join-Path $AppDir 'venv\Scripts\python.exe') -c 'import fastapi, uvicorn, psutil, winpty' 2>$null
+      if ($LASTEXITCODE -eq 0) { $Quick = $true }
+    } catch { Write-Verbose 'the Python environment is damaged' }
   }
 }
 if ($Quick) {
@@ -119,15 +153,30 @@ if (-not $Python) {
 Ok "Python: $Python"
 }
 
+# ------------------------------------------------------------------ packages first
+# The new Python packages are downloaded while the installed version is still running: without internet the update
+# stops here and nothing has changed. (They cannot be installed yet: Windows locks the files in use.)
+$reqNew = Join-Path $Src 'requirements-windows.txt'
+$reqOld = Join-Path $AppDir 'requirements-windows.txt'
+$ReqChanged = -not ((Test-Path $reqOld) -and ((Get-FileHash $reqOld).Hash -eq (Get-FileHash $reqNew).Hash))
+if ($ReqChanged -or -not $Quick) {
+  Step 'Downloading the Python packages'
+  $Wheels = Join-Path $env:TEMP ('lapios-wheels-' + [guid]::NewGuid())
+  New-Item -ItemType Directory -Path $Wheels | Out-Null
+  # Only administrators may change what is installed from here
+  icacls $Wheels /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+  $dlPy = if ($Quick) { Join-Path $AppDir 'venv\Scripts\python.exe' } else { $Python }
+  # Wheels only: no package build scripts run with administrator rights
+  & $dlPy -m pip download -q --disable-pip-version-check --only-binary=:all: -d $Wheels -r $reqNew
+  if ($LASTEXITCODE -ne 0) { Die 'The Python packages could not be downloaded (internet connection?). Nothing was changed.' }
+  Ok 'Downloaded'
+}
+
 # ------------------------------------------------------------------ stop the running copy
 $existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
 if ($existing) {
   Step 'Stopping the running LapiOS for the update'
-  Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 2
-  Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine -like "*$AppDir\app\main.py*" } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Stop-LapiOS
 }
 if ((Test-PortBusy $Port) -and $env:FORCE -ne '1') {
   Die "Port $Port is already in use. Choose another: set LAPIOS_PORT=8090 before running install.ps1 (or FORCE=1)."
@@ -148,13 +197,19 @@ if ((Test-Path $DataDir) -and -not (Test-AdminSid (Get-OwnerSid $DataDir))) {
   Warn "$DataDir was not created by an administrator - moved aside to $aside (not used)."
 }
 New-Item -ItemType Directory -Force -Path $AppDir, $DataDir, (Join-Path $DataDir 'apps') | Out-Null
+if (Test-Path $PrevDir) { Remove-Item $PrevDir -Recurse -Force }
+if ($existing -and (Test-Path "$AppDir\app\main.py")) {
+  New-Item -ItemType Directory -Path $PrevDir | Out-Null
+  foreach ($d in 'app', 'web', 'tests', 'requirements-windows.txt', 'uninstall.ps1') {
+    if (Test-Path "$AppDir\$d") { Copy-Item "$AppDir\$d" (Join-Path $PrevDir $d) -Recurse }
+  }
+  $script:Rollback = $true
+}
 $vendorKeep = Join-Path $env:TEMP ('lapios-vendor-' + [guid]::NewGuid())
 if (Test-Path "$AppDir\web\vendor") { Copy-Item "$AppDir\web\vendor" $vendorKeep -Recurse }
 foreach ($d in 'app', 'web', 'tests') { if (Test-Path "$AppDir\$d") { Remove-Item "$AppDir\$d" -Recurse -Force } }
 foreach ($d in 'app', 'web', 'tests') { Copy-Item (Join-Path $Src $d) (Join-Path $AppDir $d) -Recurse }
 if (Test-Path $vendorKeep) { Copy-Item $vendorKeep "$AppDir\web\vendor" -Recurse; Remove-Item $vendorKeep -Recurse -Force }
-$reqOld = Join-Path $AppDir 'requirements-windows.txt'
-$ReqChanged = -not ((Test-Path $reqOld) -and ((Get-FileHash $reqOld).Hash -eq (Get-FileHash (Join-Path $Src 'requirements-windows.txt')).Hash))
 Copy-Item (Join-Path $Src 'requirements-windows.txt'), (Join-Path $Src 'uninstall.ps1') $AppDir -Force
 Ok 'Done'
 
@@ -189,10 +244,9 @@ if (-not (Test-Path $VPy)) { & $Python -m venv (Join-Path $AppDir 'venv'); if ($
 if ($Quick -and -not $ReqChanged) {
   Ok 'Dependencies unchanged - kept'
 } else {
-  # Wheels only: no package build scripts run with administrator rights
-  & $VPy -m pip install -q --upgrade --only-binary=:all: pip 2>$null | Out-Null
-  & $VPy -m pip install -q --upgrade --only-binary=:all: -r (Join-Path $AppDir 'requirements-windows.txt')
-  if ($LASTEXITCODE -ne 0) { Die 'Installing the Python packages failed (internet connection?).' }
+  & $VPy -m pip install -q --disable-pip-version-check --upgrade --only-binary=:all: --no-index --find-links $Wheels -r (Join-Path $AppDir 'requirements-windows.txt')
+  if ($LASTEXITCODE -ne 0) { Die 'Installing the Python packages failed.' }
+  Remove-Item $Wheels -Recurse -Force -ErrorAction SilentlyContinue
   Ok 'Dependencies installed'
 }
 
@@ -261,6 +315,8 @@ if (-not $up) {
   if (Test-Path $log) { Get-Content $log -Tail 40 }
   Die 'LapiOS did not start. Details: lapios logs'
 }
+$script:Rollback = $false
+if (Test-Path $PrevDir) { Remove-Item $PrevDir -Recurse -Force -ErrorAction SilentlyContinue }
 Ok 'The web interface is responding'
 
 if ($env:SKIP_SELFTEST -ne '1' -and (-not $Quick -or $env:SELFTEST -eq '1')) {
