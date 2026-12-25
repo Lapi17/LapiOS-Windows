@@ -12,6 +12,14 @@ Pages.docker = {
     let s;
     try { s = await GET('/api/docker/status'); } catch (e) { el.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
     if (!ctx.alive) return;
+    if (!s.installed && isWindows()) {
+      el.innerHTML = `<div class="card"><div class="empty">${icon('box')}<h4>Docker is not installed</h4>
+        <p>${esc(s.error || 'The app store and the containers need Docker Desktop. Install it on the computer running LapiOS, start it once, then come back here.')}</p>
+        <div class="row" style="justify-content:center"><a class="btn primary" href="https://www.docker.com/products/docker-desktop/" target="_blank" rel="noopener">${icon('download', 'sm')} Docker Desktop</a>
+        <button class="btn" id="dk-again">${icon('refresh', 'sm')} Check again</button></div></div></div>`;
+      $('#dk-again', el).onclick = () => Router.reload();
+      return;
+    }
     if (!s.installed) {
       el.innerHTML = `<div class="card"><div class="empty">${icon('box')}<h4>Docker is not installed</h4>
         <p>Docker is required to use the app store and containers. The official installer script (get.docker.com) will run.</p>
@@ -26,12 +34,24 @@ Pages.docker = {
         <button class="btn primary" id="dk-start">${icon('play', 'sm')} Start Docker</button></div></div>`;
       $('#dk-start', el).onclick = async e => {
         e.currentTarget.classList.add('loading');
-        try { await POST('/api/docker/service/start'); toast('Docker started.'); Router.reload(); } catch (err) { toastErr(err); e.currentTarget.classList.remove('loading'); }
+        try {
+          const r = await POST('/api/docker/service/start');
+          if (r.starting) {  // Docker Desktop: the engine needs up to a few minutes
+            toast('Docker Desktop is starting…');
+            for (let i = 0; i < 60 && ctx.alive; i++) {
+              await new Promise(ok => setTimeout(ok, 3000));
+              if ((await GET('/api/docker/status')).running) break;
+            }
+            if (!ctx.alive) return;
+          } else toast('Docker started.');
+          Router.reload();
+        } catch (err) { toastErr(err); e.currentTarget.classList.remove('loading'); }
       };
       return;
     }
+    if (s.os_type === 'windows') toast('Docker Desktop runs Windows containers. Right-click its tray icon and choose "Switch to Linux containers".', 'warn');
     const tab = params.get('tab') || 'containers';
-    const tabs = [['containers', 'Containers', 'box'], ['images', 'Image-ek', 'layers'], ['volumes', 'Volumes', 'database'], ['networks', 'Networks', 'share'], ['cleanup', 'Cleanup', 'sparkles']];
+    const tabs = [['containers', 'Containers', 'box'], ['images', 'Images', 'layers'], ['volumes', 'Volumes', 'database'], ['networks', 'Networks', 'share'], ['cleanup', 'Cleanup', 'sparkles']];
     el.innerHTML = `
       <div class="row between wrap mb">
         <div class="tabs">${tabs.map(t => `<button class="tab ${t[0] === tab ? 'active' : ''}" data-tab="${t[0]}">${icon(t[2], 'sm')} ${t[1]}</button>`).join('')}</div>

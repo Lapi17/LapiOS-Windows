@@ -24,11 +24,33 @@ and logs, package updates (use Windows Update), cron, hostname and time zone set
 
 ## Requirements
 
-- Windows 10 version 1809 or newer, or Windows 11 (64-bit)
-- Administrator rights for the installation
+**For LapiOS itself** (dashboard, files, backups, terminal, network devices)
+
+- 64-bit Windows 11, or Windows 10 version 1809 or newer
+- Administrator rights for the installation; LapiOS then runs in the background as SYSTEM, also when nobody is signed in
 - Python 3.10 or newer installed for all users - if it is missing, the installer installs Python 3.13 from python.org (signature checked)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) for the app store and containers
-  (`winget install Docker.DockerDesktop`); Docker Desktop starts when a user signs in
+- Internet connection during the installation
+
+**For the app store and containers**
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) in its default **Linux containers** mode. LapiOS works
+  without it, only the Docker functions are missing.
+- What [Docker Desktop requires](https://docs.docker.com/desktop/setup/install/windows-install/): Windows 10 22H2 or
+  Windows 11 23H2 or newer, WSL 2.1.5 or newer, 8 GB of memory and virtualization enabled in the BIOS/UEFI. Windows Server
+  is not supported by Docker Desktop.
+- Docker Desktop runs in the session of a Windows user: **somebody has to sign in after the computer starts**, the apps
+  run from then on. Turn on *Start Docker Desktop when you sign in* in its settings.
+
+**Does Docker Desktop have to be installed for all users? No.** LapiOS finds both kinds of installation:
+
+| Docker Desktop installed | Works | Notes |
+| --- | --- | --- |
+| for all users (`C:\Program Files\Docker`) | yes, **recommended** | the program files can only be changed by administrators |
+| for one user (`%LOCALAPPDATA%\Programs\DockerDesktop`) | yes | that user has to be signed in. LapiOS runs as SYSTEM, so it never starts programs from a user folder: it copies the Docker command line tools to its own protected folder and uses the copy only if it carries a valid Docker Inc. signature |
+
+**To open LapiOS from other devices**, the network of the computer has to be **Private** (or a domain) in Windows
+Settings > Network & internet. On a Public network the firewall keeps LapiOS closed on purpose. **System > Diagnostics**
+shows what is missing.
 
 ## Install
 
@@ -42,6 +64,15 @@ The interface listens on port 80, or 8080 if port 80 is taken. To choose a port,
 ```powershell
 $env:LAPIOS_PORT = 8090; .\install.ps1
 ```
+
+### Apps on Windows
+
+- Docker Desktop has no host network: Plex, Home Assistant, ESPHome, Homebridge, Scrypted and Netdata get published ports
+  instead. Automatic discovery of devices on the network does not work in them, add devices by IP address.
+- Tailscale forwards its traffic to the Windows computer, so LapiOS and the apps can be opened at its Tailscale address.
+- USB devices cannot be used, so Zigbee2MQTT is not offered.
+- The ports of the apps are opened in Windows Firewall for private and domain networks. If another device cannot connect,
+  see the network setting under Requirements.
 
 To update, click **Update** in **System > Updates from GitHub** (only packages signed with the LapiOS release key are installed), or download the new version and run `install.cmd` again. If LapiOS is already installed, only the program files are replaced (quick update); set `FULL=1` for a complete reinstallation. Your accounts, settings and apps are kept.
 

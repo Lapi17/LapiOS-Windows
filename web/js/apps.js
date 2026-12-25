@@ -206,7 +206,7 @@ Pages.apps = {
     for (let i = 2; taken.includes(name); i++) name = `${app.id}${i}`;
     const fill = (v, nm) => String(v || '').replace(/\{\{DATA_ROOT\}\}/g, d.DATA_ROOT).replace(/\{\{NAME\}\}/g, nm);
     const body = h(`<div>
-      <div class="row mb">${appIcon(app.icon, app.title)}<div class="grow"><b style="font-size:16px">${esc(app.title)}</b><div class="small muted">${esc(app.description)}</div></div></div>
+      <div class="row mb">${appIcon(app.icon, app.title)}<div class="grow"><b style="font-size:16px">${esc(app.title)}</b><div class="small muted">${esc(app.description)}</div>${app.note ? `<div class="small muted mt">${esc(app.note)}</div>` : ''}</div></div>
       <div class="field"><label>Application Name (ID)</label><input class="input" data-name value="${esc(name)}">
         <div class="hint">Lowercase, number, hyphen. This will also be the container name.</div></div>
       <div data-fields></div>

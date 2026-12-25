@@ -31,6 +31,8 @@ GPU_CAPS = ["gpu", "compute", "video", "utility"]
 
 def nvidia_available():
     """Is NVIDIA driver and Container Toolkit, or is a GPU available for a container?"""
+    if core.IS_WINDOWS:  # Docker Desktop (WSL 2) contains the container toolkit
+        return core.which("nvidia-smi") is not None
     return bool(core.which("nvidia-smi") and (core.which("nvidia-container-runtime-hook") or core.which("nvidia-ctk")))
 
 
@@ -45,6 +47,25 @@ def has_gpu(hc):
 
 
 # Help
+
+WIN_ABS_RE = re.compile(r"^[A-Za-z]:[\\/]")
+WIN_VM_RE = re.compile(r"^(?:/run/desktop/mnt/host|/host_mnt|/mnt/host)/([A-Za-z])(/.*)?$")
+
+
+def is_host_path(p):
+    """A folder of the host (not a volume name); on Windows also C:/..."""
+    return p.startswith("/") or bool(core.IS_WINDOWS and WIN_ABS_RE.match(p))
+
+
+def show_host_path(p):
+    """Docker Desktop may name a Windows folder by its place inside its virtual machine."""
+    if not core.IS_WINDOWS or not p:
+        return p
+    m = WIN_VM_RE.match(p)
+    if m:
+        return m.group(1).upper() + ":" + (m.group(2) or "/")
+    return p.replace("\\", "/") if WIN_ABS_RE.match(p) else p
+
 
 def split_image(ref):
     ref = ref or ""
@@ -182,7 +203,7 @@ def read_settings(cid):
     volumes = []
     for m in d.get("Mounts") or []:
         if m.get("Type") == "bind":
-            volumes.append({"host": m.get("Source"), "container": m.get("Destination"), "ro": not m.get("RW", True)})
+            volumes.append({"host": show_host_path(m.get("Source")), "container": m.get("Destination"), "ro": not m.get("RW", True)})
         elif m.get("Type") == "volume":
             volumes.append({"host": m.get("Name"), "container": m.get("Destination"), "ro": not m.get("RW", True),
                             "anonymous": bool(ANON_VOL_RE.match(m.get("Name") or ""))})
@@ -251,7 +272,7 @@ def clean_spec(s, current):
         if not str(p.get("host", "")).strip() and not str(p.get("container", "")).strip():
             continue
         # empty host port = Docker chooses a random free port
-        h = _port(p.get("host"), "gazda") if str(p.get("host", "")).strip() else ""
+        h = _port(p.get("host"), "host") if str(p.get("host", "")).strip() else ""
         c = _port(p.get("container"), "container")
         proto = p.get("proto") or "tcp"
         if proto not in ("tcp", "udp", "both"):
@@ -268,8 +289,13 @@ def clean_spec(s, current):
         cont = str(v.get("container", "")).strip()
         if not host and not cont:
             continue
-        if host.startswith("/"):
-            host = _abs(host, "gazda")
+        if core.IS_WINDOWS and WIN_ABS_RE.match(host):
+            host = host.replace("\\", "/")
+            if any(c in host[2:] for c in ':\n"*?<>|') or "/../" in host + "/":
+                core.fail("Invalid %s path: %s (absolute, without colon)" % ("host", host))
+            host = host.rstrip("/") if len(host) > 3 else host
+        elif host.startswith("/"):
+            host = _abs(host, "host")
         elif not VOL_NAME_RE.match(host):
             core.fail("Invalid volume: %s (absolute path or volume name)" % host)
         vols.append({"host": host, "container": _abs(cont, "container"), "ro": bool(v.get("ro"))})
@@ -332,7 +358,7 @@ def clean_spec(s, current):
     if icon and not (re.match(r"^https?://[^\s\"'<>]+$", icon) or re.match(r"^[a-z0-9-]{1,60}$", icon)):
         core.fail("The icon should be an image URL (https://…) or icon name.")
     out["meta"] = {"title": str(meta.get("title") or name).strip()[:60], "icon": icon,
-                   "port": int(_port(port, "webes")) if port else None, "path": path, "scheme": scheme}
+                   "port": int(_port(port, "web")) if port else None, "path": path, "scheme": scheme}
     return out
 
 
@@ -419,7 +445,7 @@ def patch_service(data, svc_name, project, cur, spec):
     vols = []
     for v in spec["volumes"]:
         src = v["host"]
-        if not src.startswith("/"):
+        if not is_host_path(src):
             if ANON_VOL_RE.match(src):
                 continue  # anonymous volume: when recreated by compose, it is automatically maintained
             short = src[len(project) + 1:] if project and src.startswith(project + "_") else src

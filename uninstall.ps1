@@ -16,6 +16,7 @@ Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" 
   Where-Object { $_.CommandLine -and $_.CommandLine -like "*$AppDir\app\main.py*" } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Remove-NetFirewallRule -Name 'LapiOS' -ErrorAction SilentlyContinue
+Get-NetFirewallRule -DisplayName 'LapiOS app: *' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 $mp = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 [Environment]::SetEnvironmentVariable('Path', (($mp -split ';') | Where-Object { $_ -and $_ -ne $AppDir }) -join ';', 'Machine')
 

@@ -445,7 +445,7 @@ def zip_stream(paths, confine=False):
         for p in paths:
             base = os.path.dirname(p.rstrip("/")) or "/"
             if os.path.isdir(p):
-                for root, dirs, files in os.walk(p):
+                for root, dirs, files in core.walk(p):
                     dirs[:] = [d for d in dirs if d != TRASH_NAME]
                     rel_root = os.path.relpath(root, base).replace(os.sep, "/")
                     if not files and not dirs:
@@ -566,39 +566,41 @@ def rename(request: Request, data: dict = Body(...)):
 
 
 def _remove(path):
-    if os.path.islink(path) or not os.path.isdir(path):
-        os.remove(path)
+    if core.is_link(path) or not os.path.isdir(path):
+        core.force_remove(path)
+    elif core.IS_WINDOWS:
+        core.remove_tree(path)
     else:
         shutil.rmtree(path)
 
 
 def _count_entries(path):
-    if os.path.islink(path) or not os.path.isdir(path):
+    if core.is_link(path) or not os.path.isdir(path):
         return 1
     n = 1
-    for _root, dirs, files in os.walk(path):
+    for _root, dirs, files in core.walk(path):
         n += len(dirs) + len(files)
     return n
 
 
 def _remove_tracked(path, tick):
     """Like the _remove, but iterates over each element (top-to-bottom), so the process is trackable."""
-    if os.path.islink(path) or not os.path.isdir(path):
-        os.remove(path)
+    if core.is_link(path) or not os.path.isdir(path):
+        core.force_remove(path)
         tick()
         return
-    for root, dirs, files in os.walk(path, topdown=False):
+    for root, dirs, files in core.walk(path, topdown=False):
         for f in files:
-            os.remove(os.path.join(root, f))
+            core.force_remove(os.path.join(root, f))
             tick()
         for d in dirs:
             dp = os.path.join(root, d)
-            if os.path.islink(dp):
+            if core.is_link(dp):
                 os.remove(dp)  # link to folder: we only delete the link
             else:
-                os.rmdir(dp)
+                core.force_remove(dp, os.rmdir)
             tick()
-    os.rmdir(path)
+    core.force_remove(path, os.rmdir)
     tick()
 
 
@@ -688,7 +690,7 @@ def _in_trash(path):
 def move_to_trash(path, user):
     d = trash_dir_for(path)
     tid = uuid.uuid4().hex[:16]
-    is_dir = os.path.isdir(path) and not os.path.islink(path)
+    is_dir = os.path.isdir(path) and not core.is_link(path)
     size = 0 if is_dir else os.lstat(path).st_size
     try:
         os.rename(path, os.path.join(d, tid))
@@ -858,11 +860,11 @@ def unique_target(dest_dir, name):
 
 def _tree_size(path):
     total = 0
-    if os.path.islink(path):
+    if core.is_link(path):
         return 0
     if os.path.isfile(path):
         return os.path.getsize(path)
-    for root, _dirs, files in os.walk(path):
+    for root, _dirs, files in core.walk(path):
         for f in files:
             try:
                 total += os.lstat(os.path.join(root, f)).st_size
@@ -872,8 +874,12 @@ def _tree_size(path):
 
 
 def _copy(src, dst, job, state):
-    if os.path.islink(src):
-        os.symlink(os.readlink(src), dst)
+    if core.is_link(src):
+        if os.path.islink(src):
+            os.symlink(os.readlink(src), dst)
+        else:  # Windows junction
+            import _winapi
+            _winapi.CreateJunction(os.readlink(src).replace("\\\\?\\", ""), dst)
         return
     st = os.stat(src)
     if stat.S_ISDIR(st.st_mode):
@@ -1027,6 +1033,20 @@ def safe_extract_tar(tf, dest, job=None):
     tf.extractall(dest, members=safe)
 
 
+def _extract_base(dest):
+    """Folder for the working directory: dest itself, or its closest parent that the nobody user can get to
+    (home folders are 0750 on Ubuntu, 7-Zip could not open anything in them)."""
+    if not (core.is_root() and core.IS_LINUX):
+        return dest
+    base = "/"
+    for part in [p for p in os.path.realpath(dest).split("/") if p]:
+        nxt = os.path.join(base, part)
+        if not os.stat(nxt).st_mode & 0o001:
+            return base if base != "/" else tempfile.gettempdir()
+        base = nxt
+    return dest
+
+
 def _nobody():
     try:
         import pwd
@@ -1054,7 +1074,7 @@ def _others_can_read(path):
 
 def _sanitize_tree(root, job):
     """After unpacking: external links, device files, and setuid bits removal."""
-    for cur, dirs, files in os.walk(root):
+    for cur, dirs, files in core.walk(root):
         for n in dirs + files:
             p = os.path.join(cur, n)
             try:
@@ -1079,7 +1099,7 @@ def _extract_external(job, build, archive, dest):
     """7z/unrar: these programs can follow symbolic links within an archive, allowing a malicious archive root to
     write anywhere. Therefore, we extract it into an empty temporary directory as a user without permissions
     (nobody), then inspect the contents, and only then place it in the target directory."""
-    work = tempfile.mkdtemp(prefix=".lapios-extract-", dir=dest)
+    work = tempfile.mkdtemp(prefix=".lapios-extract-", dir=_extract_base(dest))
     try:
         out = os.path.join(work, "out")
         os.makedirs(out)
@@ -1101,7 +1121,12 @@ def _extract_external(job, build, archive, dest):
             raise RuntimeError("Mount failed.")
         _sanitize_tree(out, job)
         for n in os.listdir(out):
-            os.rename(os.path.join(out, n), os.path.join(dest, n))
+            try:
+                os.rename(os.path.join(out, n), os.path.join(dest, n))
+            except OSError as e:
+                if e.errno != errno.EXDEV or os.path.lexists(os.path.join(dest, n)):
+                    raise
+                shutil.move(os.path.join(out, n), os.path.join(dest, n))  # dest is on another disk
         if rc != 0:
             raise RuntimeError("Unpacking failed with errors: intact files unpacked, "
                                "Missing invalid or dangerous elements (see log).")
@@ -1169,7 +1194,7 @@ def extract(request: Request, data: dict = Body(...)):
         _extract(path, dest, job)
         if core.can_chown():
             st = os.stat(parent)
-            for root, dirs, files in os.walk(dest):
+            for root, dirs, files in core.walk(dest):
                 for n in dirs + files:
                     try:
                         os.lchown(os.path.join(root, n), st.st_uid, st.st_gid)
@@ -1208,7 +1233,7 @@ def compress(request: Request, data: dict = Body(...)):
                     base = os.path.dirname(p.rstrip("/"))
                     items = []
                     if os.path.isdir(p):
-                        for root, dirs, files in os.walk(p):
+                        for root, dirs, files in core.walk(p):
                             dirs[:] = [d for d in dirs if d != TRASH_NAME]
                             if not dirs and not files:
                                 zf.writestr(os.path.relpath(root, base).replace(os.sep, "/") + "/", b"")
@@ -1256,7 +1281,7 @@ def search(request: Request, path: str, q: str):
         core.fail("At least 2 characters are required.")
     results, deadline, truncated = [], time.time() + 15, False
     skip = {"/proc", "/sys", "/dev", "/run"}
-    for cur, dirs, files in os.walk(root):
+    for cur, dirs, files in core.walk(root):
         dirs[:] = [d for d in dirs if os.path.join(cur, d) not in skip and d != TRASH_NAME]
         for n in dirs + files:
             if needle in n.casefold():
@@ -1279,7 +1304,7 @@ def dir_size(request: Request, path: str):
     total, count, deadline, partial = 0, 0, time.time() + 30, False
     if os.path.isfile(root):
         return {"size": os.path.getsize(root), "files": 1, "partial": False}
-    for cur, dirs, files in os.walk(root):
+    for cur, dirs, files in core.walk(root):
         for f in files:
             try:
                 total += os.lstat(os.path.join(cur, f)).st_size
@@ -1307,6 +1332,8 @@ def _py_tree_size(path, dev, deadline):
                     except OSError:
                         continue
                     if stat.S_ISDIR(st.st_mode):
+                        if core.is_link(e.path):
+                            continue
                         # Windows on a DirEntry.stat() st_dev value is always 0, we don't filter for file system there
                         if not core.IS_LINUX or st.st_dev == dev:
                             stack.append(e.path)
@@ -1349,7 +1376,7 @@ def usage(request: Request, path: str):
     for e in dirs:
         if e.path in sizes:
             size = sizes[e.path]
-        elif os.stat(e.path, follow_symlinks=False).st_dev != root_dev:
+        elif core.is_link(e.path) or os.stat(e.path, follow_symlinks=False).st_dev != root_dev:
             size = 0
         else:
             size, part = _py_tree_size(e.path, root_dev, deadline)
@@ -1372,11 +1399,11 @@ def chmod(request: Request, data: dict = Body(...)):
         core.require_elevated(request)  # setuid/setgid or a root-owned file: a way to gain root
     targets = [path]
     if data.get("recursive") and os.path.isdir(path):
-        for root, dirs, files in os.walk(path):
+        for root, dirs, files in core.walk(path):
             targets += [os.path.join(root, n) for n in dirs + files]
     user, _, group = owner.partition(":")
     for t in targets:
-        if os.path.islink(t):
+        if core.is_link(t):
             continue
         os.chmod(t, mode)
         if owner:

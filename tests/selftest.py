@@ -82,9 +82,6 @@ DATA = ""
 
 def unit_tests(tmp):
     section("Internal functions")
-    os.environ["LAPIOS_DATA"] = os.path.join(tmp, "unitdata")
-    os.makedirs(os.environ["LAPIOS_DATA"], exist_ok=True)
-    sys.path.insert(0, APP)
     import core
     import firewall
     import admin
@@ -117,6 +114,33 @@ def unit_tests(tmp):
         check("Windows: profile AppData, NTUSER.DAT and set-up files are secret", lambda: files.is_secret_path("C:\\Users\\bob\\AppData\\Local\\x")
               and files.is_secret_path("C:\\Users\\bob\\NTUSER.DAT") and files.is_secret_path(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "Panther", "unattend.xml"))
               and not files.is_secret_path("C:\\Users\\bob\\Videos\\a.mkv"))
+        import csettings
+        import windocker
+        check("Windows: host folders in the container settings", lambda: csettings.is_host_path("D:/Media") and csettings.is_host_path("d:\\Media")
+              and not csettings.is_host_path("volume_name") and csettings.show_host_path("/run/desktop/mnt/host/c/Users/x") == "C:/Users/x"
+              and csettings.show_host_path("C:\\a\\b") == "C:/a/b" and csettings.show_host_path("/var/run/docker.sock") == "/var/run/docker.sock")
+        import vpn
+        check("Windows: VPN key folder stays in its place", lambda: all(os.path.dirname(os.path.dirname(vpn.key_dir(
+              {"project": a}, b))) == os.path.join(core.DATA_DIR, "vpn") for a, b in (("..", "x"), ("x", ".."), ("a/../..", "b\\.."), (".", "."))))
+        check("Windows: other names of the drives need confirmation too", lambda: all(dock.sensitive_host_path(p) for p in (
+              "/c/Windows", "/host_mnt/c", "/mnt/host/c", "//c/Users", "\\\\?\\C:\\", "C:/Windows")) and not dock.sensitive_host_path("D:/Media"))
+        check("Windows: Docker is looked for on local drives only", lambda: windocker._local_path("D:\\Docker")
+              and not any(windocker._local_path(p) for p in ("\\\\host\\share", "//host/share", "\\\\?\\UNC\\host\\x", "Docker", "")))
+        check("Windows: Docker tools only with the signature of Docker Inc.", lambda: bool(windocker.SIGNER_RE.search(
+              "CN=Docker Inc, O=Docker Inc, L=Palo Alto, S=California, C=US")) and not windocker.SIGNER_RE.search("CN=Docker Inc, O=Evil Ltd")
+              and (WINE or not windocker.signed_by_docker([sys.executable])))
+        check("Windows: no host network or USB in the app store", lambda: not any("network_mode: host" in l or "rslave" in l
+              for x in dock.catalog()["apps"] for l in x["compose"]) and "zigbee2mqtt" not in {x["id"] for x in dock.catalog()["apps"]}
+              and "host.docker.internal" in "".join(next(x for x in dock.catalog()["apps"] if x["id"] == "tailscale")["compose"])
+              and any("8123:8123" in l for l in next(x for x in dock.catalog()["apps"] if x["id"] == "homeassistant")["compose"]))
+
+        def t_drives():
+            home = os.path.splitdrive(core.DATA_DIR)[0]
+            other = "D:" if home.upper() != "D:" else "E:"
+            return backup._arcname(home + "\\x\\a.txt") == "x/a.txt" and backup._arcname(other + "\\x\\a.txt") == "@%s/x/a.txt" % other[0]
+        check("Windows: backups keep the drive", t_drives)
+        check("Windows: output in the local language", lambda: core.decode_output("árvíz".encode("utf-8")) == "árvíz"
+              and isinstance(core.decode_output(b"\xa0\x82\r\n"), str))
         check("Windows paths for the interface", lambda: files.norm("C:/Users/x") == "C:\\Users\\x" and files.norm("/") == "/"
               and files.norm("d:\\") == "D:\\" and core.to_ui_paths({"p": "C:\\a\\b", "content": "C:\\x"}) == {"p": "C:/a/b", "content": "C:\\x"})
     else:
@@ -341,7 +365,8 @@ def unit_tests(tmp):
             pass
         if dock.compose_cmd():  # the modified file is valid according to docker compose
             os.makedirs(d, exist_ok=True)
-            with open(os.path.join(d, "vpn.env"), "w") as f:
+            os.makedirs(vpn.key_dir(src, "transmission"), exist_ok=True)
+            with open(os.path.join(vpn.key_dir(src, "transmission"), "vpn.env"), "w") as f:
                 f.write(env)
             cf = os.path.join(tmp, "vpn-compose.yml")
             with open(cf, "w") as f:
@@ -464,7 +489,7 @@ def unit_tests(tmp):
         with open(os.path.join(APP, "catalog.json"), encoding="utf-8") as f:
             raw = json.load(f)["apps"]
         apps = dock.catalog()["apps"]
-        dropped = sorted({a["id"] for a in raw} - {a["id"] for a in apps})
+        dropped = sorted({a["id"] for a in raw if not (IS_WINDOWS and a.get("windows") is False)} - {a["id"] for a in apps})
         assert not dropped, "unreliable source image: %s" % dropped
         assert all(a.get("publisher") in dock.PUBLISHER_LABELS for a in apps)
         # unknown publisher or disguised route cannot be passed
@@ -882,7 +907,9 @@ def run_api(a, base, fs):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         s, d, _ = a.req("POST", "/api/files/extract", {"path": os.path.join(fs, "proba.7z")})
         out7 = os.path.join(fs, "proba")
-        check("7z extraction: requires permissions and a non-zero link", lambda: wait_job(a, d["job"])["status"] == "done"
+        # 7-Zip 23 leaves out the outward link itself and reports an error for it; older versions leave it to LapiOS
+        check("7z extraction: requires permissions and a non-zero link", lambda: (lambda j: j["status"] == "done"
+              or any("Dangerous link" in x for x in j["lines"]))(wait_job(a, d["job"]))
               and os.path.isfile(os.path.join(out7, "rendes.txt")) and os.path.islink(os.path.join(out7, "belso"))
               and not os.path.lexists(os.path.join(out7, "kifele"))
               and not any(n.startswith(".lapios-extract-") for n in os.listdir(out7)))
@@ -908,7 +935,13 @@ def run_api(a, base, fs):
         os.makedirs(os.path.join(target, d), exist_ok=True)
         for k in range(3):
             open(os.path.join(target, d, "f%d.txt" % k), "w").close()
-    os.symlink(keep, os.path.join(target, "a", "link"))
+    if IS_WINDOWS and not WINE:  # a junction: symbolic links need administrator rights, and junctions are the usual kind
+        import _winapi
+        _winapi.CreateJunction(keep, os.path.join(target, "a", "link"))
+    else:
+        os.symlink(keep, os.path.join(target, "a", "link"))
+    if IS_WINDOWS:
+        os.chmod(os.path.join(target, "a", "f0.txt"), 0o400)  # read-only attribute
 
     def t_perm():
         s, d, _ = a.req("POST", "/api/files/delete", {"paths": [target], "permanent": True})
@@ -1062,11 +1095,19 @@ def run_api(a, base, fs):
             cloud_tests(a, fs)
         else:
             print("  rclone/root missing, resulting in the cloud storage mount test failure")
-        if a.req("GET", "/api/docker/status")[1].get("running"):
-            check("Docker containers", lambda: a.req("GET", "/api/docker/containers")[0] == 200)
-            check("Docker image-ek", lambda: a.req("GET", "/api/docker/images")[0] == 200)
-            check("Compose applications", lambda: a.req("GET", "/api/stacks")[0] == 200)
-            docker_settings_tests(a, fs)
+    if IS_WINDOWS and not WINE:
+        section("Windows system features")
+        a.req("POST", "/api/auth/elevate", {"password": a.pw})  # the terminal requires confirmation
+        check("Terminal (ConPTY + WebSocket)", lambda: terminal_test(base, a.cookie()))
+    if (IS_LINUX or IS_WINDOWS) and a.req("GET", "/api/docker/status")[1].get("running"):
+        a.req("POST", "/api/auth/elevate", {"password": a.pw})
+        check("Docker containers", lambda: a.req("GET", "/api/docker/containers")[0] == 200)
+        check("Docker images", lambda: a.req("GET", "/api/docker/images")[0] == 200)
+        check("Compose applications", lambda: a.req("GET", "/api/stacks")[0] == 200)
+        if IS_WINDOWS:  # the same docker command as LapiOS uses, also when it is not on the PATH of this user
+            import windocker
+            windocker.ensure(True)
+        docker_settings_tests(a, fs)
     check("Logout", lambda: a.req("POST", "/api/auth/logout")[0] == 200 and a.req("GET", "/api/auth/me")[0] == 401)
 
 
@@ -1288,7 +1329,7 @@ def docker_settings_tests(a, fs):
     os.makedirs(cdir)
     cfile = os.path.join(cdir, "docker-compose.yml")
     try:
-        subprocess.check_call(["docker", "run", "-d", "--name", solo, "-e", "FOO=1", "--restart", "no", image, "sleep", "3600"],
+        subprocess.check_call(["docker", "run", "-d", "--init", "--name", solo, "-e", "FOO=1", "--restart", "no", image, "sleep", "3600"],
                               stdout=subprocess.DEVNULL)
 
         def settings(name):
@@ -1313,7 +1354,7 @@ def docker_settings_tests(a, fs):
               and settings(solo)["running"] and settings(solo)["command"] == ["sleep", "3600"])
 
         with open(cfile, "w") as f:
-            f.write("services:\n  app:\n    image: %s\n    container_name: %s\n    command: ['sleep', '3600']\n"
+            f.write("services:\n  app:\n    image: %s\n    container_name: %s\n    command: ['sleep', '3600']\n    init: true\n"
                     "    environment:\n      A: '1'\n    restart: 'no'\n" % (image, cname))
         subprocess.check_call(["docker", "compose", "-p", project, "-f", cfile, "up", "-d"], stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL)
@@ -1339,7 +1380,7 @@ def terminal_test(base, cookie):
     from websockets.sync.client import connect
     url = base.replace("http://", "ws://") + "/api/terminal/ws?cols=80&rows=24"
     with connect(url, additional_headers={"Cookie": cookie}, open_timeout=10) as ws:
-        ws.send(json.dumps({"t": "i", "d": "echo NOVA_$((40+2))\n"}))
+        ws.send(json.dumps({"t": "i", "d": "echo NOVA_$((40+2))%s" % ("\r" if IS_WINDOWS else "\n")}))
         buf = ""
         deadline = time.time() + 15
         while time.time() < deadline:
@@ -1361,8 +1402,15 @@ def main():
     print("LapiOS self-check")
     tmp = tempfile.mkdtemp(prefix="lapios-selftest-")
     try:
-        unit_tests(tmp)
-        api_tests(tmp)
+        os.environ["LAPIOS_DATA"] = os.path.join(tmp, "unitdata")
+        os.environ["LAPIOS_SELFTEST"] = "1"  # no permission changes on the temporary folder (works without administrator rights)
+        os.makedirs(os.environ["LAPIOS_DATA"], exist_ok=True)
+        sys.path.insert(0, APP)
+        part = sys.argv[1] if len(sys.argv) > 1 else ""  # "unit" or "api": one half only (they can run side by side)
+        if part != "api":
+            unit_tests(tmp)
+        if part != "unit":
+            api_tests(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     failed = [r for r in results if not r[1]]

@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import HTTPException
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 PRODUCT = "LapiOS"
 IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"
@@ -108,6 +108,17 @@ def strip_ansi(text):
     return ANSI_RE.sub("", text)
 
 
+def decode_output(data):
+    """Command output as text: UTF-8 (docker, ssh, every Linux tool), or the console code page of Windows for the
+    system tools that answer in the local language."""
+    data = data or b""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = data.decode("oem" if IS_WINDOWS else "utf-8", "replace")
+    return text.replace("\r\n", "\n")
+
+
 def run(cmd, timeout=30, input=None, cwd=None, env=None):
     """Executing command. Return: (exit code, stdout, stderr)."""
     e = None
@@ -115,15 +126,75 @@ def run(cmd, timeout=30, input=None, cwd=None, env=None):
         e = dict(os.environ)
         e.update(env)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=input,
-                           cwd=cwd, errors="replace", env=e, creationflags=NO_WINDOW)
-        return p.returncode, p.stdout, p.stderr
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout, input=input.encode("utf-8") if isinstance(input, str) else input,
+                           cwd=cwd, env=e, creationflags=NO_WINDOW)
+        return p.returncode, decode_output(p.stdout), decode_output(p.stderr)
     except FileNotFoundError:
         return 127, "", "The command not found: %s" % cmd[0]
     except subprocess.TimeoutExpired:
-        return 124, "", "Timeout (%s) mp" % timeout
+        return 124, "", "Timeout (%s s)" % timeout
     except OSError as ex:
         return 126, "", str(ex)
+
+
+def is_link(path):
+    """Symbolic link, or on Windows a junction too (os.path.islink does not know those): never entered, and when it is
+    deleted only the link goes, not the folder it leads to."""
+    if os.path.islink(path):
+        return True
+    if not IS_WINDOWS:
+        return False
+    try:
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == 0xA0000003  # IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:
+        return False
+
+
+def walk(top, topdown=True):
+    """os.walk that never enters Windows junctions; they are listed among the folders."""
+    if not IS_WINDOWS:
+        yield from os.walk(top, topdown=topdown)
+        return
+    dirs, names = [], []
+    try:
+        with os.scandir(top) as it:
+            for e in it:
+                try:
+                    (dirs if e.is_dir() else names).append(e.name)
+                except OSError:
+                    names.append(e.name)
+    except OSError:
+        return
+    if topdown:
+        yield top, dirs, names
+    for d in list(dirs):
+        p = os.path.join(top, d)
+        if not is_link(p):
+            yield from walk(p, topdown)
+    if not topdown:
+        yield top, dirs, names
+
+
+def force_remove(path, fn=os.remove):
+    """Deletes a file or link (fn=os.rmdir: an empty folder); on Windows the read-only attribute is cleared first."""
+    try:
+        fn(path)
+    except PermissionError:
+        if not IS_WINDOWS or is_link(path):
+            raise
+        os.chmod(path, 0o600)
+        fn(path)
+
+
+def remove_tree(path):
+    """Deletes a folder with its content; links in it are removed, never followed."""
+    for root, dirs, names in walk(path, topdown=False):
+        for n in names:
+            force_remove(os.path.join(root, n))
+        for d in dirs:
+            p = os.path.join(root, d)
+            force_remove(p, os.remove if is_link(p) else os.rmdir)
+    force_remove(path, os.rmdir)
 
 
 def which(name):
@@ -168,13 +239,72 @@ WINDOWS_TZ = {  # Windows time zone names (tzutil /g) → IANA names used by the
     "Mountain Standard Time": "America/Denver", "Pacific Standard Time": "America/Los_Angeles",
     "Tokyo Standard Time": "Asia/Tokyo", "China Standard Time": "Asia/Shanghai", "India Standard Time": "Asia/Kolkata",
     "AUS Eastern Standard Time": "Australia/Sydney",
+    "Dateline Standard Time": "Etc/GMT+12", "UTC-11": "Etc/GMT+11", "Aleutian Standard Time": "America/Adak",
+    "Hawaiian Standard Time": "Pacific/Honolulu", "Marquesas Standard Time": "Pacific/Marquesas",
+    "Alaskan Standard Time": "America/Anchorage", "UTC-09": "Etc/GMT+9",
+    "Pacific Standard Time (Mexico)": "America/Tijuana", "UTC-08": "Etc/GMT+8",
+    "US Mountain Standard Time": "America/Phoenix", "Mountain Standard Time (Mexico)": "America/Mazatlan",
+    "Yukon Standard Time": "America/Whitehorse", "Central America Standard Time": "America/Guatemala",
+    "Easter Island Standard Time": "Pacific/Easter", "Central Standard Time (Mexico)": "America/Mexico_City",
+    "Canada Central Standard Time": "America/Regina", "SA Pacific Standard Time": "America/Bogota",
+    "Eastern Standard Time (Mexico)": "America/Cancun", "Haiti Standard Time": "America/Port-au-Prince",
+    "Cuba Standard Time": "America/Havana", "US Eastern Standard Time": "America/Indiana/Indianapolis",
+    "Turks And Caicos Standard Time": "America/Grand_Turk", "Paraguay Standard Time": "America/Asuncion",
+    "Atlantic Standard Time": "America/Halifax", "Venezuela Standard Time": "America/Caracas",
+    "Central Brazilian Standard Time": "America/Cuiaba", "SA Western Standard Time": "America/La_Paz",
+    "Pacific SA Standard Time": "America/Santiago", "Newfoundland Standard Time": "America/St_Johns",
+    "Tocantins Standard Time": "America/Araguaina", "E. South America Standard Time": "America/Sao_Paulo",
+    "SA Eastern Standard Time": "America/Cayenne", "Argentina Standard Time": "America/Argentina/Buenos_Aires",
+    "Greenland Standard Time": "America/Godthab", "Montevideo Standard Time": "America/Montevideo",
+    "Magallanes Standard Time": "America/Punta_Arenas", "Saint Pierre Standard Time": "America/Miquelon",
+    "Bahia Standard Time": "America/Bahia", "UTC-02": "Etc/GMT+2", "Azores Standard Time": "Atlantic/Azores",
+    "Cape Verde Standard Time": "Atlantic/Cape_Verde", "Greenwich Standard Time": "Atlantic/Reykjavik",
+    "Sao Tome Standard Time": "Africa/Sao_Tome", "Morocco Standard Time": "Africa/Casablanca",
+    "W. Central Africa Standard Time": "Africa/Lagos", "Jordan Standard Time": "Asia/Amman",
+    "Middle East Standard Time": "Asia/Beirut", "Egypt Standard Time": "Africa/Cairo",
+    "Syria Standard Time": "Asia/Damascus", "West Bank Standard Time": "Asia/Hebron",
+    "South Africa Standard Time": "Africa/Johannesburg", "Israel Standard Time": "Asia/Jerusalem",
+    "South Sudan Standard Time": "Africa/Juba", "Kaliningrad Standard Time": "Europe/Kaliningrad",
+    "Sudan Standard Time": "Africa/Khartoum", "Libya Standard Time": "Africa/Tripoli",
+    "Namibia Standard Time": "Africa/Windhoek", "Arabic Standard Time": "Asia/Baghdad",
+    "Turkey Standard Time": "Europe/Istanbul", "Arab Standard Time": "Asia/Riyadh",
+    "Belarus Standard Time": "Europe/Minsk", "E. Africa Standard Time": "Africa/Nairobi",
+    "Iran Standard Time": "Asia/Tehran", "Arabian Standard Time": "Asia/Dubai",
+    "Astrakhan Standard Time": "Europe/Astrakhan", "Azerbaijan Standard Time": "Asia/Baku",
+    "Russia Time Zone 3": "Europe/Samara", "Mauritius Standard Time": "Indian/Mauritius",
+    "Saratov Standard Time": "Europe/Saratov", "Georgian Standard Time": "Asia/Tbilisi",
+    "Volgograd Standard Time": "Europe/Volgograd", "Caucasus Standard Time": "Asia/Yerevan",
+    "Afghanistan Standard Time": "Asia/Kabul", "West Asia Standard Time": "Asia/Tashkent",
+    "Qyzylorda Standard Time": "Asia/Qyzylorda", "Ekaterinburg Standard Time": "Asia/Yekaterinburg",
+    "Pakistan Standard Time": "Asia/Karachi", "Sri Lanka Standard Time": "Asia/Colombo",
+    "Nepal Standard Time": "Asia/Kathmandu", "Central Asia Standard Time": "Asia/Bishkek",
+    "Bangladesh Standard Time": "Asia/Dhaka", "Omsk Standard Time": "Asia/Omsk",
+    "Myanmar Standard Time": "Asia/Yangon", "SE Asia Standard Time": "Asia/Bangkok",
+    "Altai Standard Time": "Asia/Barnaul", "W. Mongolia Standard Time": "Asia/Hovd",
+    "North Asia Standard Time": "Asia/Krasnoyarsk", "N. Central Asia Standard Time": "Asia/Novosibirsk",
+    "Tomsk Standard Time": "Asia/Tomsk", "North Asia East Standard Time": "Asia/Irkutsk",
+    "Singapore Standard Time": "Asia/Singapore", "W. Australia Standard Time": "Australia/Perth",
+    "Taipei Standard Time": "Asia/Taipei", "Ulaanbaatar Standard Time": "Asia/Ulaanbaatar",
+    "Aus Central W. Standard Time": "Australia/Eucla", "Transbaikal Standard Time": "Asia/Chita",
+    "North Korea Standard Time": "Asia/Pyongyang", "Korea Standard Time": "Asia/Seoul",
+    "Yakutsk Standard Time": "Asia/Yakutsk", "Cen. Australia Standard Time": "Australia/Adelaide",
+    "AUS Central Standard Time": "Australia/Darwin", "E. Australia Standard Time": "Australia/Brisbane",
+    "West Pacific Standard Time": "Pacific/Port_Moresby", "Tasmania Standard Time": "Australia/Hobart",
+    "Vladivostok Standard Time": "Asia/Vladivostok", "Lord Howe Standard Time": "Australia/Lord_Howe",
+    "Bougainville Standard Time": "Pacific/Bougainville", "Russia Time Zone 10": "Asia/Srednekolymsk",
+    "Magadan Standard Time": "Asia/Magadan", "Norfolk Standard Time": "Pacific/Norfolk",
+    "Sakhalin Standard Time": "Asia/Sakhalin", "Central Pacific Standard Time": "Pacific/Guadalcanal",
+    "Russia Time Zone 11": "Asia/Kamchatka", "New Zealand Standard Time": "Pacific/Auckland", "UTC+12": "Etc/GMT-12",
+    "Fiji Standard Time": "Pacific/Fiji", "Chatham Islands Standard Time": "Pacific/Chatham", "UTC+13": "Etc/GMT-13",
+    "Tonga Standard Time": "Pacific/Tongatapu", "Samoa Standard Time": "Pacific/Apia",
+    "Line Islands Standard Time": "Pacific/Kiritimati",
 }
 
 
 def local_timezone():
     if IS_WINDOWS:
         code, out, _e = run(["tzutil", "/g"], timeout=10)
-        return WINDOWS_TZ.get(out.strip(), "Europe/Budapest" if code != 0 else "UTC")
+        return WINDOWS_TZ.get(out.strip().replace("_dstoff", ""), "Europe/Budapest" if code != 0 else "UTC")
     try:
         with open("/etc/timezone") as f:
             tz = f.read().strip()
@@ -653,7 +783,7 @@ class JobManager:
             except Exception as e:  # noqa
                 job.status = "error"
                 job.error = str(e)
-                job.log("HIBA: %s" % e)
+                job.log("ERROR: %s" % e)
             finally:
                 job.finished = time.time()
             if notify and job.status == "error":

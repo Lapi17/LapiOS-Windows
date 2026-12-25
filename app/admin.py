@@ -993,6 +993,24 @@ def security_checks():
     return out
 
 
+def _windows_checks(add, st):
+    """What most often keeps the applications from working or from being reached on a Windows computer."""
+    import windocker
+    if st.get("os_type") == "windows":
+        add("Docker containers", "err", "Docker Desktop runs Windows containers, the app store needs Linux containers",
+            "Docker Desktop tray icon → Switch to Linux containers")
+    if windocker.firewall_blocks_docker():
+        add("Windows Firewall", "err", "a rule blocks Docker – the applications cannot be reached from other devices",
+            "Windows Defender Firewall → Allowed apps → com.docker.backend.exe")
+    code, out, _e = core.run([windocker._powershell(), "-NoProfile", "-NonInteractive", "-Command",
+                              "Get-NetConnectionProfile | ForEach-Object { [int]$_.NetworkCategory }"], timeout=30)
+    if code == 0 and out.strip():
+        public = set(out.split()) == {"0"}
+        add("Network profile", "warn" if public else "ok",
+            "public – other devices cannot open LapiOS and the applications" if public else "private or domain network",
+            "Windows Settings → Network → your connection → Private network" if public else "")
+
+
 @router.get("/api/system/diagnostics")
 def diagnostics():
     import platform
@@ -1004,37 +1022,43 @@ def diagnostics():
         checks.append({"name": name, "status": status, "detail": detail, "fix": fix})
 
     add("LapiOS version", "ok", "%s (Python %s)" % (core.VERSION, platform.python_version()))
-    if core.IS_LINUX:
-        add("Root privileges", "ok" if core.is_root() else "err",
-            "the service runs as root" if core.is_root() else "not root – many functions will not work",
+    if core.IS_LINUX or core.IS_WINDOWS:
+        add("Root privileges" if core.IS_LINUX else "Administrator rights", "ok" if core.is_root() else "err",
+            ("the service runs as root" if core.IS_LINUX else "LapiOS runs as SYSTEM") if core.is_root() else "missing – many functions will not work",
             "" if core.is_root() else ("reinstall LapiOS (it runs as SYSTEM)" if core.IS_WINDOWS else "sudo systemctl restart lapios"))
-    add("systemd", "ok" if core.which("systemctl") else "warn", "available" if core.which("systemctl") else "not found")
+    if core.IS_LINUX:
+        add("systemd", "ok" if core.which("systemctl") else "warn", "available" if core.which("systemctl") else "not found")
     st = dock.docker_status()
     if not st["installed"]:
         add("Docker", "warn", "not installed – required for the app store", "Docker page → Docker installation")
+        if st.get("error"):
+            add("Docker", "err", st["error"])
     elif not st["running"]:
-        add("Docker", "err", "installed but not running", "sudo systemctl start docker")
+        add("Docker", "err", "installed but not running", "Docker page → Start Docker" if core.IS_WINDOWS else "sudo systemctl start docker")
     else:
         add("Docker", "ok", "%s · %s/%s containers running" % (st.get("version"), st.get("running_containers", 0),
                                                          st.get("containers", 0)))
         add("Docker Compose", "ok" if st["compose"] else "err", "available" if st["compose"] else "missing",
-            "" if st["compose"] else "apt install docker-compose-plugin")
+            "" if st["compose"] else ("Update Docker Desktop" if core.IS_WINDOWS else "apt install docker-compose-plugin"))
+    if core.IS_WINDOWS:
+        _windows_checks(add, st)
     try:
         u = _sh.disk_usage("/" if core.IS_LINUX else core.DATA_DIR)
         pct = u.used / float(u.total) * 100
-        add("Rendszerlemez", "ok" if pct < 85 else "warn" if pct < 95 else "err",
-            "%.0f%% foglalt, %.1f GB szabad" % (pct, u.free / 1e9), "" if pct < 85 else "Docker cleanup, trash emptying")
+        add("System disk", "ok" if pct < 85 else "warn" if pct < 95 else "err",
+            "%.0f%% used, %.1f GB free" % (pct, u.free / 1e9), "" if pct < 85 else "Docker cleanup, trash emptying")
     except OSError:
         pass
     vm = psutil.virtual_memory()
-    add("Memory", "ok" if vm.percent < 90 else "warn", "%.0f used (%.1f) GB free" % (vm.percent, vm.available / 1e9))
+    add("Memory", "ok" if vm.percent < 90 else "warn", "%.0f%% used, %.1f GB free" % (vm.percent, vm.available / 1e9))
     root = core.config.settings.get("data_root") or "/DATA"
-    add("Adatmappa", "ok" if os.path.isdir(root) else "warn", root + (" exists" if os.path.isdir(root) else " does not exist"),
+    add("Data folder", "ok" if os.path.isdir(root) else "warn", root + (" exists" if os.path.isdir(root) else " does not exist"),
         "" if os.path.isdir(root) else "On first app installation, it automatically creates")
     vendor = os.path.join(core.WEB_DIR, "vendor", "xterm.js")
     add("Terminal component", "ok" if os.path.exists(vendor) else "warn",
         "installed locally" if os.path.exists(vendor) else "Loading from CDN (requires internet connection)", "")
-    add("SMART devices", "ok" if core.which("smartctl") else "warn",
+    if core.IS_LINUX:
+        add("SMART devices", "ok" if core.which("smartctl") else "warn",
         "smartmontools installed" if core.which("smartctl") else "the disk status is not visible", "apt install smartmontools")
     if core.IS_LINUX and core.which("systemctl"):
         code, out, _ = core.run(["systemctl", "--failed", "--no-legend", "--plain", "--type=service"], timeout=15)
@@ -1061,5 +1085,5 @@ def diagnostics():
         add("backup", "warn", "backup not configured", "Backups page → New backup")
     else:
         bad = [b["name"] for b in core.config.data["backups"] if b.get("last_status") == "error"]
-        add("backup", "ok" if not bad else "err", "rendben" if not bad else "sikertelen: " + ", ".join(bad))
+        add("backup", "ok" if not bad else "err", "OK" if not bad else "failed: " + ", ".join(bad))
     return {"checks": checks}

@@ -3,7 +3,7 @@
     {"id": "media", "name": "Media"},
     {"id": "download", "name": "Download"},
     {"id": "cloud", "name": "Cloud and files"},
-    {"id": "smarthome", "name": "Okosotthon"},
+    {"id": "smarthome", "name": "Smart home"},
     {"id": "network", "name": "Network & Security"},
     {"id": "productivity", "name": "Productivity"},
     {"id": "dev", "name": "Development and monitoring"},
@@ -40,7 +40,7 @@
       ]
     },
     {
-      "id": "plex", "title": "Plex", "icon": "plex", "category": "media",
+      "id": "plex", "windows_ports": ["32400:32400"], "title": "Plex", "icon": "plex", "category": "media",
       "description": "Popular media server with a beautiful interface. First setup: http://SERVER_IP:32400/web. If you get \"no access\" message, request a claim code at plex.tv/claim (valid for 4 minutes) and provide it during installation.",
       "web": {"port": 32400, "path": "/web"},
       "open_ports": ["32400/tcp"],
@@ -547,7 +547,7 @@
       ]
     },
     {
-      "id": "homeassistant", "title": "Home Assistant", "icon": "home-assistant", "category": "smarthome",
+      "id": "homeassistant", "windows_ports": ["8123:8123"], "windows_discovery": true, "title": "Home Assistant", "icon": "home-assistant", "category": "smarthome",
       "description": "Home Automation Hub: Integration of thousands of devices and services, automations. Uses Host network.",
       "web": {"port": 8123},
       "open_ports": ["8123/tcp"],
@@ -889,7 +889,7 @@
       ]
     },
     {
-      "id": "tailscale", "title": "Tailscale VPN", "icon": "tailscale", "category": "network",
+      "id": "tailscale", "windows_env": ["TS_EXPERIMENTAL_DEST_DNS_NAME=host.docker.internal"], "windows_extra": ["    sysctls:", "      - net.ipv4.ip_forward=1"], "title": "Tailscale VPN", "icon": "tailscale", "category": "network",
       "description": "The simplest remote access: the server will be securely accessible from your phone and laptop from anywhere, without port forwarding. The auth key can be found at login.tailscale.com → Settings → Keys.",
       "fields": [
         {"key": "AUTHKEY", "label": "Tailscale auth kulcs (tskey-auth-…)", "type": "password", "default": "", "min": 10},
@@ -983,7 +983,7 @@
       ]
     },
     {
-      "id": "esphome", "title": "ESPHome", "icon": "esphome", "category": "smarthome",
+      "id": "esphome", "windows_ports": ["6052:6052"], "windows_discovery": true, "title": "ESPHome", "icon": "esphome", "category": "smarthome",
       "description": "ESP8266/ESP32 based custom smart devices programming is easy with YAML files and Home Assistant integration. Uses host network.",
       "web": {"port": 6052},
       "open_ports": ["6052/tcp"],
@@ -2299,7 +2299,7 @@
       ]
     },
     {
-      "id": "zigbee2mqtt", "title": "Zigbee2MQTT", "icon": "zigbee2mqtt", "category": "smarthome",
+      "id": "zigbee2mqtt", "windows": false, "title": "Zigbee2MQTT", "icon": "zigbee2mqtt", "category": "smarthome",
       "description": "Zigbee devices (sensors, lights, switches) independent manufacturer control via USB Zigbee adapter over MQTT. The adapter must be mounted!",
       "web": {"port_field": "PORT"},
       "fields": [
@@ -2325,7 +2325,7 @@
       ]
     },
     {
-      "id": "homebridge", "title": "Homebridge", "icon": "homebridge", "category": "smarthome",
+      "id": "homebridge", "windows_ports": ["8581:8581"], "windows_discovery": true, "title": "Homebridge", "icon": "homebridge", "category": "smarthome",
       "description": "Cannot display non-HomeKit compatible smart devices (Xiaomi, Tuya, Ring…) in the Apple Home app. Login: admin / admin.",
       "web": {"port": 8581},
       "open_ports": ["8581/tcp"],
@@ -2344,7 +2344,7 @@
       ]
     },
     {
-      "id": "scrypted", "title": "Scrypted", "icon": "scrypted", "category": "smarthome",
+      "id": "scrypted", "windows_ports": ["10443:10443"], "windows_discovery": true, "title": "Scrypted", "icon": "scrypted", "category": "smarthome",
       "description": "Camera Manager: Connection to IP cameras (Ring, Hikvision, Reolink…) to Apple Home, Google Home and Alexa with low latency. Accessible over HTTPS.",
       "web": {"port": 10443, "scheme": "https"},
       "open_ports": ["10443/tcp"],
@@ -2458,7 +2458,7 @@
       ]
     },
     {
-      "id": "netdata", "title": "Netdata", "icon": "netdata", "category": "dev",
+      "id": "netdata", "windows_ports": ["19999:19999"], "title": "Netdata", "icon": "netdata", "category": "dev",
       "description": "Detailed, real-time system and container monitoring with thousands of metrics per second. Uses host network.",
       "web": {"port": 19999},
       "open_ports": ["19999/tcp"],

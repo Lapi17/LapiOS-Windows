@@ -124,8 +124,8 @@ def backups_list():
 def _confirm_sensitive(request, b):
     """A backup that packs LapiOS's own data or secret files into a readable archive needs password confirmation."""
     import files
-    if b.get("include_lapios") or any(files.is_secret_path(s) or any(files.is_secret_path(x) for x in files.SECRET_DIRS
-                                                                     if x.startswith(s.rstrip("/") + "/"))
+    if b.get("include_lapios") or any(files.is_secret_path(s) or any(files.is_secret_path(x) for x in (files.WIN_SECRET_DIRS if core.IS_WINDOWS else files.SECRET_DIRS)
+                                                                     if os.path.normcase(x).startswith(os.path.normcase(s).rstrip(os.sep) + os.sep))
                                       for s in b["sources"]):
         core.require_elevated(request)
 
@@ -218,12 +218,7 @@ def backups_restore(data: dict = Body(...)):
             os.makedirs(target, exist_ok=True)
             job.log("Restore: %s → %s" % (a["name"], target))
             with tarfile.open(a["path"], "r:gz") as tf:
-                if hasattr(tarfile, "tar_filter"):
-                    tf.extractall(target, filter="tar", numeric_owner=True)
-                else:
-                    safe = [m for m in tf.getmembers() if not m.isdev() and not os.path.isabs(m.name)
-                            and ".." not in m.name.replace("\\", "/").split("/")]
-                    tf.extractall(target, members=safe, numeric_owner=True)
+                _extract(tf, target, mode == "original")
             job.log("Done.")
         finally:
             _start_apps(job, stopped)
@@ -275,16 +270,54 @@ def _start_apps(job, names):
             job.log("Failed to start (%s): %s" % (n, e))
 
 
+DRIVE_RE = re.compile(r"^@([A-Za-z])(?:/|$)")
+
+
 def _arcname(path):
-    return os.path.splitdrive(path)[1].replace("\\", "/").lstrip("/") or "."
+    """Name in the archive. Windows: folders of another drive than the system's go under "@D/", so that a restore to the
+    original place finds the right drive (and C:\\Media does not mix with D:\\Media)."""
+    drive, rest = os.path.splitdrive(path)
+    rest = rest.replace("\\", "/").lstrip("/")
+    home = os.path.splitdrive(core.DATA_DIR)[0]
+    if core.IS_WINDOWS and len(drive) == 2 and drive.upper() != home.upper():
+        return ("@%s/%s" % (drive[0].upper(), rest)).rstrip("/")
+    return rest or "."
+
+
+def _extract(tf, target, original):
+    """Unpacks into the target; "original" on Windows: the entries under "@D/" go back to their own drive."""
+    def unpack(members, where):
+        if hasattr(tarfile, "tar_filter"):
+            tf.extractall(where, members=members, filter="tar", numeric_owner=True)
+        else:
+            safe = [m for m in members if not m.isdev() and not os.path.isabs(m.name)
+                    and ".." not in m.name.replace("\\", "/").split("/")]
+            tf.extractall(where, members=safe, numeric_owner=True)
+
+    drives, rest = {}, []
+    for m in tf.getmembers():
+        hit = DRIVE_RE.match(m.name) if original and core.IS_WINDOWS else None
+        if not hit:
+            rest.append(m)
+            continue
+        m.name = m.name[3:] or "."
+        if m.islnk() and DRIVE_RE.match(m.linkname):
+            m.linkname = m.linkname[3:]
+        drives.setdefault(hit.group(1).upper() + ":\\", []).append(m)
+    for d in drives:
+        if not os.path.isdir(d):
+            raise RuntimeError("The %s drive is not available - nothing was restored." % d[:2])
+    unpack(rest, target)
+    for d, members in drives.items():
+        unpack(members, d)
 
 
 def _walk_files(src, excludes):
     """(full path, relative name) pairs, excluding excluded directories; does not follow symbolic links."""
-    if not os.path.isdir(src) or os.path.islink(src):
+    if not os.path.isdir(src) or core.is_link(src):
         yield src
         return
-    for root, dirs, fnames in os.walk(src):
+    for root, dirs, fnames in core.walk(src):
         dirs[:] = [d for d in dirs if not any(os.path.join(root, d) == e or os.path.join(root, d).startswith(e + os.sep)
                                               for e in excludes) and d != ".lapios-trash"]
         yield root
@@ -299,7 +332,8 @@ def run_backup(b, job):
     sources = list(b["sources"])
     if b.get("include_lapios"):
         sources.append(core.DATA_DIR)
-    excludes = [os.path.normpath(dest), os.path.normpath(os.path.join(core.DATA_DIR, "trash"))]
+    excludes = [os.path.normpath(dest), os.path.normpath(os.path.join(core.DATA_DIR, "trash")),
+                os.path.normpath(os.path.join(core.DATA_DIR, "docker-cli"))]  # Windows: copied Docker programs
     total = sum(files._tree_size(s) for s in sources) or 1
     job.progress = 0.0
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -314,7 +348,7 @@ def run_backup(b, job):
                 for path in _walk_files(src, excludes):
                     try:
                         tf.add(path, arcname=_arcname(path), recursive=False)
-                        if os.path.isfile(path) and not os.path.islink(path):
+                        if os.path.isfile(path) and not core.is_link(path):
                             done += os.path.getsize(path)
                             job.progress = min(0.99, done / float(total))
                     except OSError as e:
@@ -329,7 +363,7 @@ def run_backup(b, job):
     finally:
         _start_apps(job, stopped)
     size = os.path.getsize(final)
-    job.log("Archive: %s (%.1f MB)%s" % (final, size / 1048576.0, ", %d elem kihagyva" % skipped if skipped else ""))
+    job.log("Archive: %s (%.1f MB)%s" % (final, size / 1048576.0, ", %d items skipped" % skipped if skipped else ""))
     old = archives(b)[b.get("keep", 7):]
     for a in old:
         try:
@@ -443,8 +477,13 @@ class Scheduler(threading.Thread):
                 firewall.sync_ports()
             except Exception as e:
                 core.events.add("warn", "Firewall synchronization failed", str(e), "security")
-        if auto.get("docker_prune") and self._auto_due("auto_prune", "05:00", 6) and core.which("docker"):
+        if auto.get("docker_prune") and self._auto_due("auto_prune", "05:00", 6) and self._docker():
             core.jobs.command("Automatic Docker cleanup", ["docker", "image", "prune", "-f"], kind="docker")
+
+    @staticmethod
+    def _docker():
+        import dock
+        return dock.docker_available()
 
     @staticmethod
     def _update_check():
@@ -471,7 +510,7 @@ class Scheduler(threading.Thread):
                     if core.stream_command(job, base + step, cwd=cwd) != 0:
                         break
             core.stream_command(job, ["docker", "image", "prune", "-f"])
-        if core.which("docker"):
+        if dock.docker_available():
             core.jobs.start("Automatic application updates", work, kind="docker")
 
 

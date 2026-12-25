@@ -193,7 +193,9 @@ async def _windows_session(ws, container, cwd, cols, rows):
         await ws.close()
         return
     if container:
-        argv = ["docker", "exec", "-it", "-e", "TERM=xterm-256color", container, "sh", "-c", CONTAINER_SHELL]
+        import dock
+        await asyncio.get_event_loop().run_in_executor(None, dock.docker_available)
+        argv = [shutil.which("docker") or "docker", "exec", "-it", "-e", "TERM=xterm-256color", container, "sh", "-c", CONTAINER_SHELL]
     else:
         argv = [shutil.which("pwsh") or shutil.which("powershell") or "powershell.exe", "-NoLogo"]
     home = os.environ.get("USERPROFILE") or ""

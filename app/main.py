@@ -72,7 +72,7 @@ async def lifespan(_app):
     if not core.SELFTEST:
         admin.alert_worker.start()
         backup.scheduler.start()
-        core.events.add("info", "LapiOS elindult", "Version: %s" % core.VERSION, "system")
+        core.events.add("info", "LapiOS started", "Version: %s" % core.VERSION, "system")
     yield
     sysinfo.collector.save_history()
     sysinfo.pinger.save_history()
@@ -179,7 +179,7 @@ class Guard:
             if scope["type"] == "websocket":
                 origin = headers.get("origin")
                 if origin and urlparse(origin).netloc != headers.get("host"):
-                    return await self._deny(scope, receive, send, 403, "Tiltott eredet.")
+                    return await self._deny(scope, receive, send, 403, "Forbidden origin.")
             if (method, path) not in PUBLIC:
                 user = core.check_token(_token(headers))
                 if not user:
@@ -250,7 +250,7 @@ async def notfound_handler(_request, exc):
 
 @app.exception_handler(OSError)
 async def oserror_handler(_request, exc):
-    return JSONResponse({"detail": "Rendszerhiba: %s" % (exc.strerror or exc)}, status_code=400)
+    return JSONResponse({"detail": "System error: %s" % (exc.strerror or exc)}, status_code=400)
 
 
 @app.exception_handler(Exception)
@@ -271,7 +271,7 @@ def main():
     import uvicorn
     host = os.environ.get("LAPIOS_HOST", "0.0.0.0")
     port = int(os.environ.get("LAPIOS_PORT", "80"))
-    print("LapiOS %s indul: http://%s:%d" % (core.VERSION, sysinfo.primary_ip(), port), flush=True)
+    print("LapiOS %s starting: http://%s:%d" % (core.VERSION, sysinfo.primary_ip(), port), flush=True)
     uvicorn.run(asgi, host=host, port=port, log_level="warning", access_log=False, ws_ping_interval=20,
                 ws_ping_timeout=30, timeout_keep_alive=30)
 

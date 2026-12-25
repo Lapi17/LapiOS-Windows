@@ -137,6 +137,18 @@ def vpn_dir(src, svc):
     return os.path.join(base, ".lapios-vpn", svc)
 
 
+def key_dir(src, svc):
+    """Folder of the env file with the WireGuard keys. Windows: apart from the state folder that is mounted into the
+    containers, in the protected LapiOS data folder (only the compose command, run by LapiOS, reads it)."""
+    if core.IS_WINDOWS:
+        # Both names come from container labels, which anybody using Docker can set: never "..", never a separator
+        def safe(n):
+            n = re.sub(r"[^A-Za-z0-9_.-]", "_", n or "app")
+            return n if n.strip(".") else "_" * len(n)
+        return os.path.join(core.DATA_DIR, "vpn", safe(src.get("project")), safe(svc))
+    return vpn_dir(src, svc)
+
+
 def _env_value(svc, key):
     env = svc.get("environment") or {}
     if isinstance(env, dict):
@@ -182,7 +194,7 @@ def enable_compose(data, svc_name, src, wg, port_forwarding, tz):
     record = {"dir": d, "endpoint": "%s:%s" % (wg["endpoint_ip"], wg["endpoint_port"]),
               "port_forwarding": bool(port_forwarding), "enabled": time.time(), "orig": {}}
     vpn = {"image": GLUETUN_IMAGE, "container_name": cname + "-vpn", "restart": svc.get("restart") or "unless-stopped",
-           "cap_add": ["NET_ADMIN"], "devices": ["/dev/net/tun:/dev/net/tun"], "env_file": [os.path.join(d, "vpn.env")],
+           "cap_add": ["NET_ADMIN"], "devices": ["/dev/net/tun:/dev/net/tun"], "env_file": [os.path.join(key_dir(src, svc_name), "vpn.env")],
            "environment": {"TZ": tz, "VPN_SERVICE_PROVIDER": "custom", "VPN_TYPE": "wireguard",
                            "VPN_PORT_FORWARDING": "on" if port_forwarding else "off"},
            "volumes": ["%s:/tmp/gluetun" % os.path.join(d, "state")]}
@@ -221,7 +233,7 @@ def enable_compose(data, svc_name, src, wg, port_forwarding, tz):
     if data[X_KEY] is None:
         data[X_KEY] = {}
     data[X_KEY][svc_name] = record
-    env = ["# LapiOS VPN – WireGuard kulcsok (%s)" % svc_name,
+    env = ["# LapiOS VPN – WireGuard keys (%s)" % svc_name,
            "WIREGUARD_PRIVATE_KEY=" + wg["private_key"], "WIREGUARD_PUBLIC_KEY=" + wg["public_key"],
            "WIREGUARD_ENDPOINT_IP=" + wg["endpoint_ip"], "WIREGUARD_ENDPOINT_PORT=" + wg["endpoint_port"],
            "WIREGUARD_ADDRESSES=" + wg["addresses"]]
@@ -405,7 +417,9 @@ def vpn_enable(cid: str, request: Request, data: dict = Body(...)):
     vpn_cname = services[vpn_name]["container_name"]
     os.makedirs(os.path.join(d, "state"), mode=0o700, exist_ok=True)
     os.chmod(os.path.dirname(d), 0o700)
-    env_path = os.path.join(d, "vpn.env")
+    kd = key_dir(src, svc)
+    os.makedirs(kd, mode=0o700, exist_ok=True)
+    env_path = os.path.join(kd, "vpn.env")
     fd = os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(env_text)
@@ -413,23 +427,24 @@ def vpn_enable(cid: str, request: Request, data: dict = Body(...)):
     def cleanup(ok):
         if not ok:
             shutil.rmtree(d, ignore_errors=True)
+            shutil.rmtree(kd, ignore_errors=True)
 
     def after(job):
         if not _wait_healthy(vpn_cname, job):
             return False
         ip = _read_file(os.path.join(d, "state", "ip"))
-        job.log("VPN connection is up%s." % (" – publikus IP: " + ip if ip else ""))
+        job.log("VPN connection is up%s." % (" – public IP: " + ip if ip else ""))
         if pf:
             for _ in range(15):
                 port = _read_file(os.path.join(d, "state", "forwarded_port"))
                 if port:
-                    job.log("Forwarded port: %s%s" % (port, " (a Transmission automatikusan megkapja)"
+                    job.log("Forwarded port: %s%s" % (port, " (Transmission gets it automatically)"
                                                             if port_name in services else ""))
                     break
                 time.sleep(2)
             else:
                 job.log("Warning: port forwarding is not yet responding (VPN still works).")
-        core.events.add("ok", "VPN bekapcsolva", cur["name"], "docker")
+        core.events.add("ok", "VPN enabled", cur["name"], "docker")
         return True
 
     job = _apply(cur, src, path, _dump(compose), "VPN enabled: %s" % cur["name"], [cur["name"]], after, cleanup,
@@ -452,13 +467,14 @@ def vpn_disable(cid: str, data: dict = Body(None)):
         if not ((c or {}).get("State") or {}).get("Running"):
             job.log("The application failed to start without VPN.")
             return False
-        core.events.add("ok", "VPN kikapcsolva", app_cname, "docker")
+        core.events.add("ok", "VPN disabled", app_cname, "docker")
         job.log("Ready – the application runs without VPN.")
         return True
 
     def cleanup(ok):
         if ok and d and os.path.basename(os.path.dirname(d)) == ".lapios-vpn":
             shutil.rmtree(d, ignore_errors=True)
+            shutil.rmtree(key_dir(src, svc), ignore_errors=True)
 
     job = _apply(cur, src, path, _dump(compose), "VPN disabled: %s" % app_cname, helpers + [app_cname], after, cleanup)
     return {"job": job.id}

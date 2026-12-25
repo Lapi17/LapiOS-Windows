@@ -12,6 +12,8 @@ from fastapi import APIRouter, Body, Request
 
 import core
 import sysinfo
+if core.IS_WINDOWS:
+    import windocker
 
 router = APIRouter(route_class=core._path_route_class())
 
@@ -24,10 +26,24 @@ _client = None
 _client_lock = threading.Lock()
 
 
+def reset_client():
+    """After an unsuccessful request: Docker may have been stopped, restarted or updated - connect again next time."""
+    global _client
+    with _client_lock:
+        _client = None
+
+
+def docker_available():
+    """Is the docker command there? (Windows: Docker Desktop is looked up, also in the users' profiles.)"""
+    return windocker.ensure() if core.IS_WINDOWS else core.which("docker") is not None
+
+
 def client(required=True):
     global _client
     with _client_lock:
         if _client is None:
+            if core.IS_WINDOWS:
+                windocker.ensure()
             try:
                 import docker
                 c = docker.from_env(timeout=120)
@@ -36,7 +52,8 @@ def client(required=True):
             except Exception:
                 _client = None
     if _client is None and required:
-        core.fail("Docker is not accessible. Install or start the Docker service.", 503)
+        core.fail("Docker is not accessible. Install or start Docker Desktop." if core.IS_WINDOWS
+                  else "Docker is not accessible. Install or start the Docker service.", 503)
     return _client
 
 
@@ -64,6 +81,7 @@ def compose_cmd():
     global _compose
     if _compose:
         return _compose
+    docker_available()
     code, _, _ = core.run(["docker", "compose", "version"], timeout=20)
     if code == 0:
         _compose = ["docker", "compose", "--ansi", "never"]
@@ -119,17 +137,27 @@ stats_worker = StatsWorker()
 
 @router.get("/api/docker/status")
 def docker_status():
-    installed = core.which("docker") is not None
+    installed = docker_available()
     c = client(required=False) if installed else None
     out = {"installed": installed, "running": c is not None, "compose": False, "version": None}
+    if core.IS_WINDOWS:
+        out["error"] = windocker.error()
     if c:
         try:
-            v = c.version()
+            try:
+                v = c.version()
+            except Exception:  # the kept connection is from before a Docker restart, or Docker has been stopped
+                reset_client()
+                c = client(required=False)
+                if not c:
+                    out["running"] = False
+                    return out
+                v = c.version()
             out["version"] = v.get("Version")
             info = c.api.info()
             out.update(containers=info.get("Containers"), running_containers=info.get("ContainersRunning"),
                        images=info.get("Images"), storage_driver=info.get("Driver"),
-                       root_dir=info.get("DockerRootDir"))
+                       root_dir=info.get("DockerRootDir"), os_type=info.get("OSType"))
         except Exception:
             pass
         out["compose"] = compose_cmd() is not None
@@ -139,7 +167,7 @@ def docker_status():
 @router.post("/api/docker/install")
 def docker_install():
     if not core.IS_LINUX:
-        core.fail("Supported only on Linux.")
+        core.fail("Install Docker Desktop from docker.com on the computer running LapiOS.")
     script = ("set -e; if command -v curl >/dev/null; then curl -fsSL https://get.docker.com -o /tmp/get-docker.sh; "
               "else wget -qO /tmp/get-docker.sh https://get.docker.com; fi; sh /tmp/get-docker.sh; "
               "systemctl enable --now docker; rm -f /tmp/get-docker.sh; docker --version; docker compose version")
@@ -151,10 +179,12 @@ def docker_install():
 def docker_service(action: str):
     if action not in ("start", "restart"):
         core.fail("Unknown operation.")
-    global _client
+    if core.IS_WINDOWS:  # takes a minute or so; the interface follows it with /api/docker/status
+        windocker.start_desktop()
+        reset_client()
+        return {"ok": True, "starting": True}
     code, out, err = core.run(["systemctl", action, "docker"], timeout=60)
-    with _client_lock:
-        _client = None
+    reset_client()
     if code != 0:
         core.fail((err or out).strip() or "Failed.")
     return {"ok": True}
@@ -170,7 +200,10 @@ def _ports(c):
             if key in seen:
                 continue
             seen.add(key)
-            out.append({"host": p["PublicPort"], "container": p.get("PrivatePort"), "proto": p.get("Type", "tcp")})
+            public = any(q.get("PublicPort") == p["PublicPort"] and q.get("Type", "tcp") == key[1]
+                         and q.get("IP") not in ("127.0.0.1", "::1") for q in c["Ports"])
+            out.append({"host": p["PublicPort"], "container": p.get("PrivatePort"), "proto": p.get("Type", "tcp"),
+                        "public": public})
     out.sort(key=lambda x: x["host"])
     return out
 
@@ -198,6 +231,7 @@ def list_containers():
     try:
         raw = c.api.containers(all=True)
     except Exception:
+        reset_client()
         return []
     return [_summary(x, stats_worker.stats) for x in raw]
 
@@ -495,6 +529,20 @@ def stack_command(name):
     d = stack_dir(name)
     f = find_compose(d)
     if f:
+        if core.IS_WINDOWS and not os.path.isdir(os.path.join(d, "build")):
+            # Relative folders (./data) must not land in the protected LapiOS folder: the containers work with the
+            # rights of the user running Docker Desktop, who has no access there
+            root = core.config.settings.get("data_root") or core.DEFAULT_SETTINGS["data_root"]
+            work = os.path.join(os.path.normpath(root), "AppData", name)
+            try:
+                os.makedirs(work, exist_ok=True)
+                # The .env file is taken from the protected folder only: other users can write to the working folder
+                env = os.path.join(d, ".env")
+                if not os.path.exists(env):
+                    open(env, "a").close()
+                return cmd + ["-p", name, "-f", f, "--env-file", env, "--project-directory", work], work
+            except OSError:
+                pass
         return cmd + ["-p", name, "-f", f], d
     info = _external_projects([{"project": name}]).get(name) or {}
     files = [x for x in (info.get("files") or "").split(",") if x]
@@ -576,18 +624,58 @@ def _validate_compose(content, workdir):
         core.fail("Invalid compose file:" + core.strip_ansi((err or out).strip()))
 
 
+def require_linux_containers():
+    """Docker Desktop can be switched to Windows containers - the app store is made of Linux ones."""
+    if core.IS_WINDOWS:
+        try:
+            wrong = api().info().get("OSType") == "windows"
+        except Exception as e:
+            reset_client()
+            docker_error(e)
+        if wrong:
+            core.fail("Docker Desktop runs Windows containers. Right-click its tray icon and choose \"Switch to Linux containers\".")
+
+
+def prepare_data_root():
+    if core.IS_WINDOWS:
+        try:
+            windocker.prepare_data_root(core.config.settings.get("data_root") or core.DEFAULT_SETTINGS["data_root"])
+        except Exception as e:  # the installation can still work: the log of the application shows more
+            core.events.add("warn", "The app data folder could not be prepared", str(e), "docker")
+
+
+def used_ports():
+    """Ports in use, and on Windows also the ones reserved by the system."""
+    busy = sysinfo.listening_ports()
+    return busy | windocker.excluded_ports(range(1, 65536)) if core.IS_WINDOWS else busy
+
+
+TRANSIENT_RE = re.compile(r"\b50[0234] |retry-after|too ?many ?requests|TLS handshake timeout|i/o timeout|connection reset|"
+                          r"unexpected EOF|request canceled", re.I)
+
+
 def _up_job(name, title, open_ports=None):
+    prepare_data_root()
     base, cwd = stack_command(name)
 
     def work(job):
         rc = core.stream_command(job, base + ["up", "-d", "--remove-orphans"], cwd=cwd)
+        for wait in (5, 20):  # an overloaded registry or a dropped connection: the parts already downloaded are kept
+            if rc == 0 or not TRANSIENT_RE.search("\n".join(job.lines[-6:])):
+                break
+            job.log("The download was interrupted - trying again in %d seconds." % wait)
+            time.sleep(wait)
+            rc = core.stream_command(job, base + ["up", "-d", "--remove-orphans"], cwd=cwd)
         if rc != 0:
             raise RuntimeError("The startup failed (see the log).")
         import firewall
         if open_ports:
             for line in firewall.open_app_ports(name, open_ports):
                 job.log(line)
-        if firewall.ufw_active():
+        if core.IS_WINDOWS:
+            for line in firewall.sync_ports(name):
+                job.log(line)
+        elif firewall.ufw_active():
             job.log("Firewall: the application ports will automatically open within a few seconds.")
             firewall.sync_ports_later(name)
         job.log("The application is running.")
@@ -603,6 +691,7 @@ def stack_create(data: dict = Body(...)):
         core.fail("An application with this name already exists.", 409)
     if not content.strip():
         core.fail("The compose content is empty.")
+    client()
     os.makedirs(d)
     try:
         _validate_compose(content, d)
@@ -723,6 +812,10 @@ def stack_logs(name: str, tail: int = 300):
 # ----------------------------------------------------------------- app store
 
 _catalog = None
+# Docker Desktop has no real host network and no USB devices: the catalog names the ports to publish instead
+# ("windows_ports"), what else differs ("windows_env", "windows_extra": Tailscale hands its traffic over to this
+# computer, because its container is not on the host network), and leaves out what cannot work ("windows": false)
+WINDOWS_NOTE = "On Windows, automatic discovery of devices on the network is not available - add them by IP address."
 
 # The app store only installs from trusted sources. Order: exact prefix → publisher label.
 # official: the project's official image; linuxserver: LinuxServer.io; docker: Docker Official Image
@@ -749,7 +842,7 @@ TRUSTED_PUBLISHERS = {
     "netdata/": "official", "vikunja/": "official", "nicolargo/": "official", "dpage/": "official", "2fauth/": "official",
     "itzg/": "community", "jlesage/": "community", "qmcgaw/": "community",
 }
-PUBLISHER_LABELS = {"official": "Hivatalos", "linuxserver": "LinuxServer.io", "docker": "Docker Official",
+PUBLISHER_LABELS = {"official": "Official", "linuxserver": "LinuxServer.io", "docker": "Docker Official",
                     "community": "Community", "built": "Local build"}
 BUILDS_DIR = os.path.join(core.APP_DIR, "builds")
 LOCAL_IMAGE = "lapios-local/"  # LapiOS images built on the server have the prefix image-
@@ -806,6 +899,23 @@ def app_publisher(app):
     return None
 
 
+def windows_compose(app):
+    """The compose template for Docker Desktop: published ports instead of the host network, no mount propagation."""
+    out = []
+    for line in app["compose"]:
+        if line.strip() == "network_mode: host":
+            ports = app.get("windows_ports") or []
+            pad = line[:len(line) - len(line.lstrip())]
+            if ports:
+                out += [pad + "ports:"] + [pad + "  - '%s'" % p for p in ports]
+            continue
+        out.append(line.replace(":ro,rslave", ":ro"))
+        if line.strip() == "environment:" and app.get("windows_env"):
+            pad = line[:len(line) - len(line.lstrip())]
+            out += [pad + "  - '%s'" % e for e in app["windows_env"]]
+    return out + list(app.get("windows_extra") or [])
+
+
 def catalog():
     global _catalog
     if _catalog is None:
@@ -814,6 +924,12 @@ def catalog():
         # firewall: source app not allowed to be published
         apps = []
         for a in data["apps"]:
+            if core.IS_WINDOWS:
+                if a.get("windows") is False:
+                    continue
+                a["compose"] = windows_compose(a)
+                if a.get("windows_discovery"):
+                    a["note"] = WINDOWS_NOTE
             pub = app_publisher(a)
             if pub:
                 a["publisher"] = pub
@@ -942,7 +1058,7 @@ def appstore_check(data: dict = Body(...)):
                     existing.append({"label": field.get("label"), "path": p})
             except OSError:
                 pass
-    busy = sysinfo.listening_ports()
+    busy = used_ports()
     for field in app.get("fields", []):
         if field.get("type") == "port" and int(ctx[field["key"]]) in busy:
             busy_ports.append(int(ctx[field["key"]]))
@@ -967,6 +1083,8 @@ def sensitive_host_path(p):
         return len(parts) <= 3 and len(parts) >= 2 and parts[1].lower() == "users"  # C:\Users, C:\Users\<name>
     if core.IS_WINDOWS and ("pipe" in p.lower() and p.startswith(("//", "\\\\"))):
         return True  # the Docker engine's named pipe
+    if core.IS_WINDOWS and p.startswith(("/", "\\")):
+        return True  # /c/Windows, /host_mnt/c, \\\\?\\C:: other names of the drives, or the inside of the virtual machine
     p = os.path.normpath(p)
     if re.match(r"^/dev/(tty(USB|ACM|AMA)\d+|serial/by-id/[^/]+)$", p):  # a serial adapter (e.g. Zigbee stick) is fine
         return False
@@ -997,7 +1115,9 @@ def appstore_install(request: Request, data: dict = Body(...)):
         text = str(data["compose"])
     if any(f.get("type") == "path" and sensitive_host_path(ctx[f["key"]].replace("$$", "$")) for f in app.get("fields", [])):
         core.require_elevated(request)
-    busy = sysinfo.listening_ports()
+    client()
+    require_linux_containers()
+    busy = used_ports()
     for field in app.get("fields", []):
         if field.get("type") == "port" and int(ctx[field["key"]]) in busy:
             core.fail("The %s port is already in use on this machine. Choose another." % ctx[field["key"]], 409)
@@ -1024,6 +1144,7 @@ def appstore_install(request: Request, data: dict = Body(...)):
     write_meta(d, {"app_id": app["id"], "title": app["title"], "icon": app.get("icon", ""), "port": port,
                    "path": web.get("path", "/"), "scheme": web.get("scheme", "http"), "noweb": not web,
                    "installed": time.time(), "note": app.get("note")})
+    prepare_data_root()
     puid, pgid = core.first_user_ids()
     for field in app.get("fields", []):
         if field.get("type") == "path" and field.get("create", True):

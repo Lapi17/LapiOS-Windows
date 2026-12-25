@@ -74,8 +74,10 @@ def _win_task(action):
         time.sleep(2)
         return _win_task("start")
     if action == "is-active":
-        out = subprocess.run(["schtasks", "/Query", "/TN", TASK, "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
-        return 0 if "Running" in out or "Fut" in out else 3
+        # Get-ScheduledTask: its state is a number, schtasks answers in the language of Windows
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", "[int](Get-ScheduledTask -TaskName '%s').State" % TASK],
+                             capture_output=True, text=True, errors="replace").stdout
+        return 0 if out.strip() == "4" else 3
     return 1
 
 

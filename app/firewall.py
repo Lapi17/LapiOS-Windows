@@ -1,5 +1,6 @@
 """Firewall (UFW) management."""
 import re
+import threading
 
 from fastapi import APIRouter, Body
 
@@ -46,8 +47,78 @@ def ufw_active():
     return code == 0 and "Status: active" in out
 
 
+# ----------------------------------------------------------------- Windows Defender Firewall
+# Docker Desktop installed for one user has no firewall rule, so the applications would only be reachable on the machine
+# itself. Every published port gets its own rule, on private and domain networks only (like the LapiOS interface).
+
+WIN_RULE = "LapiOS app: %s %s"
+_win_lock = threading.Lock()
+
+
+def _win_rules():
+    return core.config.data.setdefault("win_firewall", {})
+
+
+def _win_open(tag, ports):
+    if not core.is_root():
+        return []
+    out = []
+    with _win_lock:
+        have = _win_rules().get(tag, [])
+        for p in ports:
+            p = str(p) if "/" in str(p) else "%s/tcp" % p
+            if p in have or not APP_PORT_RE.match(p):
+                continue
+            num, proto = p.split("/")
+            rule = "name=" + WIN_RULE % (tag, p)
+            core.run(["netsh", "advfirewall", "firewall", "delete", "rule", rule], timeout=30)
+            code, o, e = core.run(["netsh", "advfirewall", "firewall", "add", "rule", rule, "dir=in", "action=allow",
+                                   "protocol=" + proto.upper(), "localport=" + num, "profile=private,domain"], timeout=30)
+            if code == 0:
+                have = have + [p]
+                out.append("Firewall: %s opened (%s)" % (p, tag))
+            else:
+                out.append("Firewall error (%s) : %s" % (p, (e or o).strip()))
+        if have != _win_rules().get(tag, []):
+            with core.config.lock:
+                _win_rules()[tag] = have
+                core.config.save()
+    return out
+
+
+def _win_close(tag):
+    if not core.is_root():
+        return []
+    with _win_lock:
+        ports = _win_rules().get(tag) or []
+        for p in ports:
+            core.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + WIN_RULE % (tag, p)], timeout=30)
+        if ports:
+            with core.config.lock:
+                _win_rules().pop(tag, None)
+                core.config.save()
+    return ["Firewall: %d rule deleted" % len(ports)] if ports else []
+
+
+def _win_sync(project):
+    import dock
+    out = []
+    for c in dock.list_containers():
+        if c["state"] != "running" or (project and c["project"] != project):
+            continue
+        tag = c["project"] or c["name"]
+        if not tag.startswith(("lapios-selftest", "lapiosselftest")):
+            out += _win_open(tag, ["%d/%s" % (p["host"], p["proto"]) for p in c["ports"]
+                                   if p["proto"] in ("tcp", "udp") and p.get("public", True)])
+    if out:
+        core.events.add("info", "Firewall: ports open", "\n".join(out), "security")
+    return out
+
+
 def open_app_ports(name, ports):
     """Host network application ports for use by network applications (Docker does not open these on UFW)."""
+    if core.IS_WINDOWS:
+        return _win_open(name, ports)
     if not ufw_active():
         return []
     out = []
@@ -60,6 +131,8 @@ def open_app_ports(name, ports):
 
 
 def close_app_ports(name):
+    if core.IS_WINDOWS:
+        return _win_close(name)
     if not ufw_active():
         return []
     code, numbered, _ = core.run(["ufw", "status", "numbered"], timeout=20)
@@ -113,6 +186,8 @@ def _container_ports(api, cid):
 def sync_ports(project=None):
     """All running container ports will be opened on the UFW if the firewall is active (excluding already permitted
     ones)."""
+    if core.IS_WINDOWS:
+        return _win_sync(project)
     if not ufw_active():
         return []
     import dock
@@ -155,7 +230,6 @@ def sync_ports(project=None):
 
 def sync_ports_later(project=None, delay=8):
     """After startup, the host's network apps need time to start and monitor – running in the background, deferred."""
-    import threading
     import time
 
     def run():

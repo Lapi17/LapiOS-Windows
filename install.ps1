@@ -269,13 +269,22 @@ if ($env:SKIP_SELFTEST -ne '1' -and (-not $Quick -or $env:SELFTEST -eq '1')) {
   if ($LASTEXITCODE -eq 0) { Ok 'All tests passed' } else { Warn 'Some tests failed - LapiOS still runs. Run again later: lapios selftest' }
 }
 
-if (-not $Quick -and -not (Get-Command docker -ErrorAction SilentlyContinue)) {
+# Docker Desktop: installed for all users (Program Files) or for one user (AppData of any profile)
+$docker = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe")
+Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\*' -ErrorAction SilentlyContinue |
+  Where-Object { $_.ProfileImagePath } | ForEach-Object { $docker += "$($_.ProfileImagePath)\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe" }
+$hasDocker = [bool](Get-Command docker -ErrorAction SilentlyContinue) -or [bool]($docker | Where-Object { Test-Path -LiteralPath $_ })
+if (-not $hasDocker) {
   Write-Host ''
   Warn 'Docker Desktop is not installed - it is needed for the app store and containers:'
   Warn '  winget install Docker.DockerDesktop   (then sign in once so Docker starts)'
 }
 
-$ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress
+# The adapter with the way out to the network: WSL, Hyper-V and other virtual adapters have addresses too
+$ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' })
+$route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
+$ip = ($ips | Where-Object { $route -and $_.InterfaceIndex -eq $route.InterfaceIndex } | Select-Object -First 1).IPAddress
+if (-not $ip) { $ip = ($ips | Select-Object -First 1).IPAddress }
 if (-not $ip) { $ip = $env:COMPUTERNAME }
 $url = if ($Port -eq 80) { "http://$ip" } else { "http://${ip}:$Port" }
 Write-Host ''
