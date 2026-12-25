@@ -2,7 +2,7 @@
 <h1 align="center">LapiOS for Windows</h1>
 <p align="center">The Windows edition of LapiOS: a lightweight, self-hosted home server dashboard with a glass dark interface.</p>
 
-This is the Windows build of [LapiOS](https://github.com/Lapi17/LapiOS). It runs as a background task on a Windows PC
+This is the Windows edition of LapiOS (the Linux edition: [LapiOS for Linux](https://github.com/Lapi17/LapiOS-Linux)). It runs as a background task on a Windows PC
 and gives you the same web interface in the browser of any device on your home network.
 
 ## Features
