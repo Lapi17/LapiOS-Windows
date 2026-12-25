@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import HTTPException
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 PRODUCT = "LapiOS"
 IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"

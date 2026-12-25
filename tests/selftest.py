@@ -311,6 +311,55 @@ def unit_tests(tmp):
         return plain == {"image": "x"}  # on shutdown, no empty deploy section remains
     check("Container GPU switch (compose: on/off, other devices remain)", t_gpu_patch)
 
+    def t_gpu_linux():
+        import gpu
+        base = tempfile.mkdtemp()
+
+        def put(path, value):
+            f = os.path.join(base, *path.split("/"))
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "w", encoding="utf-8") as h:
+                h.write(value + "\n")
+        old = gpu.SYS_DRM
+        try:
+            for k, v in {"vendor": "0x1002", "product_name": "Radeon RX 7800 XT", "gpu_busy_percent": "37", "mem_info_vram_used": "2147483648",
+                         "mem_info_vram_total": "17163091968", "hwmon/hwmon3/temp1_input": "51000", "hwmon/hwmon3/power1_average": "79000000",
+                         "hwmon/hwmon3/power1_cap": "263000000", "hwmon/hwmon3/pwm1": "51"}.items():
+                put("card1/device/" + k, v)
+            put("card0/device/vendor", "0x8086")
+            put("card0/device/product_name", "UHD Graphics 630")
+            put("card0/gt/gt0/rc6_residency_ms", "1000")
+            put("card2/device/vendor", "0x1af4")  # virtual machine: not a real card
+            put("card3/device/vendor", "0x10de")  # NVIDIA: nvidia-smi
+            put("card4/device/vendor", "0x1002")  # switched off: must not be woken up
+            put("card4/device/power/runtime_status", "suspended")
+            put("card4/device/gpu_busy_percent", "99")
+            put("card1-HDMI-A-1/device/vendor", "0x1002")
+            gpu.SYS_DRM = base
+            r = gpu.LinuxReader()
+            r.read()
+            time.sleep(0.4)
+            put("card0/gt/gt0/rc6_residency_ms", "1100")
+            g = r.read()
+            assert len(g) == 3, g
+            assert g[1]["name"] == "AMD Radeon RX 7800 XT" and g[1]["util"] == 37 and g[1]["temp"] == 51 and g[1]["power"] == 79, g[1]
+            assert g[1]["power_limit"] == 263 and g[1]["fan"] == 20 and g[1]["mem_used"] == 2048, g[1]
+            assert g[0]["name"] == "Intel UHD Graphics 630" and 40 < g[0]["util"] < 95 and g[0]["temp"] is None, g[0]
+            assert g[2]["util"] == 0, g[2]
+        finally:
+            gpu.SYS_DRM = old
+            shutil.rmtree(base, ignore_errors=True)
+    check("AMD and Intel graphics cards (Linux)", t_gpu_linux)
+
+    def t_gpu_load():
+        import gpu
+        v = [("pid_1_luid_0x0_0xeb9e_phys_0_eng_0_engtype_3d", 20.0), ("pid_2_luid_0x0_0xeb9e_phys_0_eng_0_engtype_3d", 15.0),
+             ("pid_1_luid_0x0_0xeb9e_phys_0_eng_7_engtype_video codec engine", 10.0), ("pid_1_luid_0x0_0xffff_phys_0_eng_0_engtype_3d", 90.0)]
+        assert gpu.engine_load(v, "luid_0x0_0xeb9e") == {"util": 35.0, "video": 10.0}
+        assert gpu.engine_load([], "luid_0x0_0xeb9e") == {"util": 0.0, "video": None}
+        assert isinstance(gpu.read(), list)  # on this machine: whatever is in it, no error
+    check("Graphics card load, reading on this machine", t_gpu_load)
+
     def t_spec_guard():
         cur = {"network": "bridge"}
         base = {"image": "nginx", "tag": "latest", "name": "web", "restart": "always", "meta": {}}

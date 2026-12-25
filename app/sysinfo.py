@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import StreamingResponse
 
 import core
+import gpu as gpucard
 
 router = APIRouter()
 
@@ -153,7 +154,7 @@ class Collector(threading.Thread):
             parts = [p.strip() for p in line.split(",")]
             if len(parts) != len(fields):
                 continue
-            g = {}
+            g = {"vendor": "nvidia"}
             for (_f, key), val in zip(fields, parts):
                 if key == "name":
                     g[key] = val
@@ -205,7 +206,8 @@ class Collector(threading.Thread):
             "swap": round(sw.percent, 1) if sw else 0, "rx": round(rx), "tx": round(tx),
             "dr": round(dr), "dw": round(dw), "temp": temp, "load": load1,
         }
-        gpu = self._gpu() if self.has_nvidia else None
+        gpu = (self._gpu() if self.has_nvidia else None) or []
+        gpu = (gpu + gpucard.read(skip_nvidia=bool(gpu))) or None  # AMD, Intel
         if gpu:
             point["gpu"] = gpu[0]["util"]
         with self.lock:
@@ -817,6 +819,7 @@ def system_live(top: int = 0, ping: int = 0):
         cores = list(collector.cores)
         nics = dict(collector.nics)
         gpu = collector.gpu
+    nvidia = any(g["vendor"] == "nvidia" for g in gpu or [])
     vm = psutil.virtual_memory()
     sw = _safe(psutil.swap_memory, None)
     try:
@@ -844,8 +847,8 @@ def system_live(top: int = 0, ping: int = 0):
         "uptime": time.time() - psutil.boot_time(),
         "procs": len(psutil.pids()),
         "gpu": gpu,
-        "gpu_procs": gpu_processes() if top and gpu else None,
-        "gpu_hw": None if gpu else gpu_hardware(),
+        "gpu_procs": gpu_processes() if top and nvidia and collector.has_nvidia else None,
+        "gpu_hw": None if nvidia else gpu_hardware(),
     }
 
 

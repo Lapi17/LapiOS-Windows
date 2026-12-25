@@ -219,7 +219,7 @@ Pages.dashboard = {
     };
     if (isAdmin() && !isWindows()) GET('/api/system/updates').then(r => { upd = r; }).catch(() => {});
 
-    /* GPU card: only if there is an NVIDIA card; indicate what is missing if the driver is not present */
+    /* GPU card: only if there is a card; indicate what is missing if the NVIDIA driver is not present */
     const renderGpu = r => {
       const card = $('#d-gpu', el);
       const g = r.gpu && r.gpu[0];
@@ -229,29 +229,35 @@ Pages.dashboard = {
       if (card.hidden) return;
       const n = v => (v == null ? null : Math.round(v));
       $('#d-gpu-main', el).hidden = !g;
+      const hint = !hw ? '' : `<div class="small ${hw.smi ? 'warn-t' : 'muted'}">${hw.smi
+        ? 'The driver is installed but not running – restart the device.'
+        : 'NVIDIA driver not installed – the card cannot be used (e.g., for Jellyfin transcoding).'}</div>`;
       if (!g) {
         $('#d-gpu-name', el).textContent = hw.name;
-        setHtml($('#d-gpu-extra', el), `<div class="small ${hw.smi ? 'warn-t' : 'muted'}">${hw.smi
-          ? 'The driver is installed but not running – restart the device.'
-          : 'NVIDIA driver not installed – the card cannot be used (e.g., for Jellyfin transcoding).'}</div>`);
+        setHtml($('#d-gpu-extra', el), hint);
         return;
       }
       $('#d-gpu-name', el).textContent = g.name.replace(/^NVIDIA\s+/, '');
-      setGauge($('#g-gpu', el), g.util);
-      $('#d-gpu-mem', el).textContent = g.mem_total ? `${fmt.bytes(g.mem_used * 1048576)} / ${fmt.bytes(g.mem_total * 1048576)}` : '–';
+      setGauge($('#g-gpu', el), g.util, g.util == null ? '–' : null);
+      $('#d-gpu-mem', el).textContent = g.mem_total && g.mem_used != null ? `${fmt.bytes(g.mem_used * 1048576)} / ${fmt.bytes(g.mem_total * 1048576)}` : '–';
       $('#d-gpu-temp', el).textContent = g.temp != null ? `${n(g.temp)} °C` : '–';
       $('#d-gpu-temp', el).className = g.temp >= 85 ? 'err-t' : g.temp >= 75 ? 'warn-t' : '';
       $('#d-gpu-power', el).textContent = g.power != null ? `${n(g.power)} W${g.power_limit ? ` / ${n(g.power_limit)} W` : ''}` : '–';
       $('#d-gpu-fan', el).textContent = g.fan != null ? `${n(g.fan)}%` : '–';
+      if (g.vendor !== 'nvidia') { // these cards do not report everything: only the known values are shown
+        [['mem', g.mem_total], ['temp', g.temp], ['power', g.power], ['fan', g.fan]].forEach(([k, v]) => { $(`#d-gpu-${k}`, el).parentElement.hidden = v == null; });
+      }
       const bar = (label, v) => `<div class="top-row"><span class="top-name"><span class="ellipsis">${label}</span></span>
         <div class="bar thin"><i style="width:${Math.min(100, v || 0)}%"></i></div><b class="top-pct">${v == null ? '–' : n(v) + '%'}</b></div>`;
       const procs = r.gpu_procs || [];
       setHtml($('#d-gpu-extra', el), (g.enc !== undefined ? `<div class="top-head"><span>Video${g.enc_sessions ? ` · ${n(g.enc_sessions)} transcodes` : ''}</span></div>`
         + bar('Encoder (NVENC)', g.enc) + bar('NVDEC decoder', g.dec) : '')
+        + (g.video != null ? bar('Video engine', g.video) : '')
         + (procs.length ? `<div class="top-head" style="margin-top:4px"><span>Used by</span></div>` + procs.map(p => `<div class="top-row" style="grid-template-columns:minmax(0,1fr) auto">
             <span class="top-name">${p.container ? icon('box', 'sm') : ''}<span class="ellipsis">${esc(p.name)}</span>${p.count > 1 ? `<span class="muted tiny">×${p.count}</span>` : ''}</span>
             <b class="top-pct" style="width:auto">${fmt.bytes(p.mem * 1048576)}</b></div>`).join('')
-          : '<div class="tiny muted" style="margin-top:4px">No application is being used.</div>'));
+          : r.gpu_procs ? '<div class="tiny muted" style="margin-top:4px">No application is being used.</div>' : '')
+        + (hw ? `<div class="small" style="margin-top:4px"><b>${esc(hw.name)}</b></div>${hint}` : ''));
     };
 
     const live = async () => {

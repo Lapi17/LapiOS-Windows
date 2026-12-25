@@ -2146,5 +2146,6 @@
 "Docker is running.": "A Docker fut.",
 "Docker Desktop did not start in time. Open it on the computer running LapiOS and check its message.": "A Docker Desktop nem indult el időben. Nyisd meg azon a gépen, amelyen a LapiOS fut, és nézd meg, mit ír ki.",
 "Newer version available": "Van újabb verzió",
-"This version has no signed package yet, so it cannot be installed from here. Try again later, or download the installer from GitHub.": "Ehhez a verzióhoz még nincs aláírt csomag, ezért innen nem telepíthető. Próbáld később, vagy töltsd le a telepítőt a GitHubról."
+"This version has no signed package yet, so it cannot be installed from here. Try again later, or download the installer from GitHub.": "Ehhez a verzióhoz még nincs aláírt csomag, ezért innen nem telepíthető. Próbáld később, vagy töltsd le a telepítőt a GitHubról.",
+"Video engine": "Videómotor"
 }
