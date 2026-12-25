@@ -789,9 +789,11 @@ Pages.system = {
     location.href = url;
   },
 
-  async lapiosUpdate(c, current) {
-    if (!await confirmDlg('LapiOS update', `Installation: ${c.version} (currently: ${current})\nFile: ${c.path} (owner: ${c.owner || '?'})\nSHA-256: ${c.sha256 || '?'}\n\nThe interface will be unavailable for approximately 1–3 minutes, while applications and containers run uninterrupted. Settings will be preserved.`, { ok: 'Starting update' })) return;
-    try { await POST('/api/system/lapios-update/run', { path: c.path }); } catch (e) { toastErr(e); return; }
+  /* gh: the signed release from GitHub (System > Updates from GitHub), otherwise an uploaded installer */
+  async lapiosUpdate(c, current, gh = false) {
+    const where = gh ? `Source: GitHub release, signed with the LapiOS release key` : `File: ${c.path} (owner: ${c.owner || '?'})\nSHA-256: ${c.sha256 || '?'}`;
+    if (!await confirmDlg('LapiOS update', `Installation: ${c.version} (currently: ${current})\n${where}\n\nThe interface will be unavailable for approximately 1–3 minutes, while applications and containers run uninterrupted. Settings will be preserved.`, { ok: 'Starting update' })) return;
+    try { await (gh ? POST('/api/system/github-update/run') : POST('/api/system/lapios-update/run', { path: c.path })); } catch (e) { toastErr(e); return; }
     const body = h(`<div class="col" style="align-items:center;text-align:center;padding:10px 0">
       <div class="spinner" style="width:34px;height:34px"></div><b data-st>Updating in progress…</b>
       <div class="tiny muted" data-sub>LapiOS restarting – do not close this window.</div><pre class="pre" data-log hidden style="width:100%;max-height:280px;text-align:left"></pre></div>`);
@@ -803,7 +805,7 @@ Pages.system = {
       $('[data-st]', body).textContent = msg;
       $('[data-st]', body).className = ok ? 'ok-t' : 'err-t';
       try {
-        const r = await GET('/api/system/lapios-update');
+        const r = await GET(gh ? '/api/system/github-update' : '/api/system/lapios-update');
         const log = $('[data-log]', body);
         log.textContent = r.log.split('\n').slice(-40).join('\n');
         log.hidden = !r.log;
@@ -850,6 +852,9 @@ Pages.system = {
           <button class="btn" id="sy-hp" data-linux style="justify-content:flex-start">${icon('rocket', 'sm')} LapiOS restart</button>
           <div class="tiny muted">After shutdown, the server can only be restarted physically (or via Wake-on-LAN).</div></div></div>
       </div>
+      <div class="card mt"><div class="card-h"><h3>${icon('download')} Updates from GitHub</h3>
+        <div class="actions"><button class="btn sm" id="gh-check">${icon('refresh', 'sm')} Check now</button></div></div>
+        <div class="card-b" id="gh-body"><div class="spinner"></div></div></div>
       <div class="card mt" data-linux><div class="card-h"><h3>${icon('rocket')} LapiOS update</h3>
         <div class="actions"><button class="btn sm" id="nu-upload">${icon('upload', 'sm')} Upload installer</button></div></div>
         <div class="card-b" id="nu-body"><div class="spinner"></div></div><input type="file" accept=".sh" hidden id="nu-file"></div>
@@ -929,6 +934,22 @@ Pages.system = {
       if (pb) pb.onclick = () => this.changePort(r);
     };
     if (!isWindows()) nuLoad();
+    const ghLoad = async (fresh = false) => {
+      const box = $('#gh-body', el);
+      let r;
+      try { r = await GET('/api/system/github-update' + (fresh ? '?fresh=1' : '')); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message)}</div>`; return; }
+      if (!ctx.alive) return;
+      box.innerHTML = `<dl class="kv mb"><dt>Installed</dt><dd><b>${esc(r.current)}</b></dd><dt>Latest on GitHub</dt><dd><b>${esc(r.version || '–')}</b>
+          ${r.published ? `<span class="muted small"> · ${fmt.date(Date.parse(r.published) / 1000)}</span>` : ''}${r.page ? ` · <a href="${esc(r.page)}" target="_blank" rel="noopener">GitHub</a>` : ''}</dd></dl>
+        ${r.available ? `<div class="row mb"><button class="btn primary" id="gh-go">${icon('download', 'sm')} Update to ${esc(r.version)}</button></div>`
+          : `<div class="row mb"><span class="badge ok">${icon('check', 'sm')} Up to date</span></div>`}
+        ${r.notes && r.available ? `<pre class="pre tiny" style="max-height:220px;white-space:pre-wrap">${esc(r.notes)}</pre>` : ''}
+        <div class="hint">Only packages signed with the LapiOS release key are installed. The update replaces the program files; settings, accounts and apps stay.</div>`;
+      const go = $('#gh-go', box);
+      if (go) go.onclick = () => this.lapiosUpdate({ version: r.version }, r.current, true);
+    };
+    ghLoad();
+    $('#gh-check', el).onclick = () => ghLoad(true);
     $('#nu-upload', el).onclick = () => $('#nu-file', el).click();
     $('#nu-file', el).onchange = async e => {
       const f = e.target.files[0];

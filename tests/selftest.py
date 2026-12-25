@@ -124,6 +124,52 @@ def unit_tests(tmp):
               ("/", "/etc", "/var", "/home", "/home/user", "/root/.ssh", "/var/run/docker.sock", "/run", "/dev/sda"))
               and not any(dock.sensitive_host_path(x) for x in ("/DATA", "/DATA/AppData/x", "/home/user/Videos", "/mnt/1tb/Media", "/dev/ttyUSB0")))
         check("Samba never forces root", lambda: storage._owner_name("/") is None)
+    import ghupdate
+    check("GitHub update: versions, package names", lambda: ghupdate._ver("v1.10.0") > ghupdate._ver("1.9.9")
+          and ghupdate._ver("x") is None and ghupdate.asset_name("1.4.0") in ("LapiOS-Windows-1.4.0.zip", "lapios-installer-1.4.0.sh"))
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization as _ser
+        _k = Ed25519PrivateKey.generate()
+        _pub = _k.public_key().public_bytes(_ser.Encoding.Raw, _ser.PublicFormat.Raw).hex()
+
+        def t_sig():
+            old = ghupdate.RELEASE_PUBLIC_KEY
+            ghupdate.RELEASE_PUBLIC_KEY = _pub
+            try:
+                pkg = b"package bytes"
+                ghupdate.verify(pkg, _k.sign(pkg))  # a valid signature passes
+                for bad in ((pkg + b"!", _k.sign(pkg)), (pkg, Ed25519PrivateKey.generate().sign(pkg)), (pkg, b"x" * 64)):
+                    try:
+                        ghupdate.verify(*bad)
+                        return False
+                    except Exception:
+                        pass
+                return True
+            finally:
+                ghupdate.RELEASE_PUBLIC_KEY = old
+        check("GitHub update: only packages signed with the release key", t_sig)
+    except ImportError:
+        mark("GitHub update: signature check (cryptography not installed)", False, "pip install cryptography")
+    check("GitHub update: release key is a valid Ed25519 public key", lambda: len(bytes.fromhex(ghupdate.RELEASE_PUBLIC_KEY)) == 32)
+
+    def t_extract():
+        def zipped(names):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                for n in names:
+                    zf.writestr(n, b"x")
+            return buf.getvalue()
+        ok_pkg = ghupdate._extract(zipped(["LapiOS-Windows-9.9.9/install.ps1", "LapiOS-Windows-9.9.9/app/core.py"]), "9.9.9")
+        good = os.path.isfile(os.path.join(ok_pkg, "install.ps1")) and os.path.isfile(os.path.join(ok_pkg, "app", "core.py"))
+        bad = 0
+        for names in (["LapiOS-Windows-9.9.9/../evil.ps1"], ["other/install.ps1"], ["LapiOS-Windows-9.9.9/C:/x"]):
+            try:
+                ghupdate._extract(zipped(names), "9.9.9")
+            except Exception:
+                bad += 1
+        return good and bad == 3
+    check("GitHub update: package paths checked", t_extract)
     secret = base64.b32encode(b"12345678901234567890").decode()
     check("TOTP – RFC 4226 tesztvektorok", lambda: core.totp_code(secret, 0) == "755224" and core.totp_code(secret, 1) == "287082"
           and core.totp_code(secret, 9) == "520489")
@@ -1098,6 +1144,7 @@ def security_tests(a, base):
     else:
         check("Mount volume confirmation required → 428", lambda: e.req("POST", "/api/storage/pools", {"name": "x"})[0] == 428
               and e.req("POST", "/api/storage/persist", {"mountpoint": "/mnt/x"})[0] == 428)
+    check("GitHub update without confirmation → 428", lambda: e.req("POST", "/api/system/github-update/run")[0] == 428)
     check("VPN enabled without confirmation → 428", lambda: e.req("POST", "/api/vpn/%s/enable" % ("a" * 12), {"config": "x"})[0] == 428)
     store = a.req("GET", "/api/appstore")[1]
     store_apps = store.get("apps", store) if isinstance(store, dict) else store

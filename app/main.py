@@ -58,6 +58,7 @@ import sysinfo  # noqa: E402
 import terminal  # noqa: E402
 import vpn  # noqa: E402
 import wol  # noqa: E402
+import ghupdate  # noqa: E402
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("image/svg+xml", ".svg")
@@ -94,6 +95,7 @@ USER_DENY = {"/api/files/chmod"}
 ELEVATED = [(m, re.compile(p)) for m, p in (
     ("POST PUT DELETE", r"^/api/users(/[^/]+)?$"),
     ("PUT", r"^/api/system/lapios-update/upload$"), ("POST", r"^/api/system/lapios-update/run$"),
+    ("POST", r"^/api/system/github-update/run$"),
     ("PUT", r"^/api/system/cron$"),
     ("POST", r"^/api/firewall/(disable|rules/delete)$"),
     ("POST", r"^/api/storage/format$"),
@@ -258,7 +260,7 @@ async def generic_handler(_request, exc):
     return JSONResponse({"detail": "Internal error: %s" % exc}, status_code=500)
 
 
-for module in (accounts, sysinfo, wol, files, dock, csettings, vpn, terminal, admin, storage, pool, firewall, backup, cloud):
+for module in (accounts, sysinfo, wol, ghupdate, files, dock, csettings, vpn, terminal, admin, storage, pool, firewall, backup, cloud):
     app.include_router(module.router)
 
 app.mount("/", StaticFiles(directory=core.WEB_DIR, html=True), name="web")

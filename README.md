@@ -43,7 +43,7 @@ The interface listens on port 80, or 8080 if port 80 is taken. To choose a port,
 $env:LAPIOS_PORT = 8090; .\install.ps1
 ```
 
-To update, download the new version and run `install.cmd` again. If LapiOS is already installed, only the program files are replaced (quick update); set `FULL=1` for a complete reinstallation. Your accounts, settings and apps are kept.
+To update, click **Update** in **System > Updates from GitHub** (only packages signed with the LapiOS release key are installed), or download the new version and run `install.cmd` again. If LapiOS is already installed, only the program files are replaced (quick update); set `FULL=1` for a complete reinstallation. Your accounts, settings and apps are kept.
 
 | What | Where |
 | --- | --- |
