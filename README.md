@@ -14,6 +14,7 @@ and gives you the same web interface in the browser of any device on your home n
 - **Backups** - scheduled backups of folders and app settings
 - **Network devices** - switch PCs and NAS boxes on (Wake-on-LAN) and off (SSH), with live on/off state
 - **Web terminal** - PowerShell in the browser, or a shell inside any container
+- **Your own name and logo** - shown in the top left corner and on the login page (Settings > Appearance)
 - **Accounts** - administrators and restricted users, two-factor authentication, password confirmation for critical actions
 - **Languages** - English (default) and Hungarian
 
@@ -25,7 +26,7 @@ and logs, package updates (use Windows Update), cron, hostname and time zone set
 
 - Windows 10 version 1809 or newer, or Windows 11 (64-bit)
 - Administrator rights for the installation
-- Python 3.10 or newer - installed automatically with winget if it is missing
+- Python 3.10 or newer installed for all users - if it is missing, the installer installs Python 3.13 from python.org (signature checked)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) for the app store and containers
   (`winget install Docker.DockerDesktop`); Docker Desktop starts when a user signs in
 
@@ -42,7 +43,7 @@ The interface listens on port 80, or 8080 if port 80 is taken. To choose a port,
 $env:LAPIOS_PORT = 8090; .\install.ps1
 ```
 
-To update, download the new version and run `install.cmd` again. Your accounts, settings and apps are kept.
+To update, download the new version and run `install.cmd` again. If LapiOS is already installed, only the program files are replaced (quick update); set `FULL=1` for a complete reinstallation. Your accounts, settings and apps are kept.
 
 | What | Where |
 | --- | --- |

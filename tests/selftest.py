@@ -955,6 +955,23 @@ def run_api(a, base, fs):
     check("Delete backup", lambda: a.req("POST", "/api/backups/%s/delete" % bk["id"])[0] == 200)
 
     section("Settings and Events")
+    png = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+           b"\x00\x00\x00\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82")
+    check("Own name in the top left corner", lambda: a.req("PUT", "/api/settings", {"brand_name": "Otthoni szerver"})[1]["settings"]["brand_name"] == "Otthoni szerver"
+          and Client(base).req("GET", "/api/auth/status")[1]["brand_name"] == "Otthoni szerver"
+          and a.req("PUT", "/api/settings", {"brand_name": "x" * 31})[0] == 400)
+    check("Own logo: PNG accepted, served without login", lambda: a.req("PUT", "/api/settings/logo", png)[0] == 200
+          and (lambda r: r[0] == 200 and r[1] == png and r[2].get("Content-Type") == "image/png")(
+              Client(base).req("GET", "/api/settings/logo", raw=True, nova=False))
+          and Client(base).req("GET", "/api/auth/status")[1]["brand_logo"].startswith("custom:"))
+    check("Own logo: SVG and other files rejected", lambda: a.req("PUT", "/api/settings/logo",
+          b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')[0] == 400
+          and a.req("PUT", "/api/settings/logo", b"MZ" + b"\x00" * 100)[0] == 400)
+    check("Own logo: only administrators can change it", lambda: Client(base).req("PUT", "/api/settings/logo", png)[0] == 401)
+    check("Default name and logo restored", lambda: a.req("DELETE", "/api/settings/logo")[0] == 200
+          and a.req("PUT", "/api/settings", {"brand_name": ""})[0] == 200
+          and Client(base).req("GET", "/api/settings/logo", raw=True, nova=False)[0] == 404
+          and (lambda st: st["brand_name"] == "" and st["brand_logo"] == "")(Client(base).req("GET", "/api/auth/status")[1]))
     check("Save settings", lambda: a.req("PUT", "/api/settings", {"accent": "#10b981", "automation": {"trash_days": 14}})[1]["settings"]["automation"]["trash_days"] == 14)
     check("Automatic Linux/Docker update settings", lambda: (lambda a2: a2["system_updates"] is True and a2["system_reboot"] is False
           and a2["app_updates"] is True)(a.req("PUT", "/api/settings", {"automation": {"system_updates": 1, "system_reboot": 0, "app_updates": True}})[1]["settings"]["automation"]))

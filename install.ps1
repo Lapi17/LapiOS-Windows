@@ -2,7 +2,8 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1
 # Optional environment variables:
 #   LAPIOS_PORT=8080   web interface port (default: 80, or 8080 if 80 is taken; an update keeps the previous port)
-#   SKIP_SELFTEST=1    skip the self-test at the end
+#   SKIP_SELFTEST=1    skip the self-test at the end (a quick update skips it unless SELFTEST=1)
+#   FULL=1             complete reinstallation even if LapiOS is already installed (otherwise: quick update of the files)
 #   FORCE=1            continue even if the port is in use
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -38,7 +39,7 @@ Write-Host ''
 Write-Host "  * LapiOS for Windows $Version - $Mode  (port: $Port)" -ForegroundColor White
 
 # ------------------------------------------------------------------ Python
-Step 'Python'
+Step 'Checking the installation'
 # The service runs as SYSTEM, so its Python must be in a folder only administrators can change (Program Files).
 # A per-user Python (AppData) or one in C:\Python3x can be modified by ordinary users - that would hand them SYSTEM.
 function Test-ProtectedPath($path) {
@@ -58,21 +59,65 @@ function Find-Python {
       if ($LASTEXITCODE -eq 0 -and $exe) { $found += $exe.Trim() }
     } catch { Write-Verbose "no $c" }
   }
-  $found += @("$env:ProgramFiles\Python313\python.exe", "$env:ProgramFiles\Python312\python.exe", "$env:ProgramFiles\Python311\python.exe")
+  $found += @("$env:ProgramFiles\Python314\python.exe", "$env:ProgramFiles\Python313\python.exe", "$env:ProgramFiles\Python312\python.exe",
+              "$env:ProgramFiles\Python311\python.exe", "$env:ProgramFiles\Python310\python.exe")
   foreach ($exe in $found) {
     if ((Test-Path $exe) -and $exe -notmatch 'WindowsApps' -and (Test-ProtectedPath $exe)) { return $exe }
   }
   return $null
 }
+# Quick update: LapiOS is installed and working - only the program files are replaced; Python, the background task,
+# the firewall rule and (unless the requirements changed) the packages stay as they are. FULL=1: complete installation.
+$Quick = $false
+if ($Mode -eq 'Update' -and $env:FULL -ne '1' -and (Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue) -and
+    (Test-Path $ConfFile) -and (Test-Path (Join-Path $AppDir 'venv\Scripts\pythonw.exe'))) {
+  $cfgFile = Join-Path $AppDir 'venv\pyvenv.cfg'
+  $baseHome = if (Test-Path $cfgFile) { (Select-String -Path $cfgFile -Pattern '^home = (.+)$').Matches[0].Groups[1].Value } else { '' }
+  if ($baseHome -and (Test-ProtectedPath (Join-Path $baseHome 'python.exe'))) {
+    & (Join-Path $AppDir 'venv\Scripts\python.exe') -c 'import fastapi, uvicorn, psutil, winpty' 2>$null
+    if ($LASTEXITCODE -eq 0) { $Quick = $true }
+  }
+}
+if ($Quick) {
+  $Mode = 'Quick update'
+  Ok 'LapiOS is already installed - only the program files are replaced (full reinstall: set FULL=1)'
+} else {
 $Python = Find-Python
 if (-not $Python) {
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Die 'Python 3.10+ installed for all users (in Program Files) is required: install it from python.org, then run again.' }
-  Write-Host '  Installing Python 3.12 for all users (winget, python.org package)...'
-  winget install --id Python.Python.3.12 -e --scope machine --silent --accept-package-agreements --accept-source-agreements | Out-Null
+  # A per-user Python (AppData) may already be there - it is not used, and winget then often reports "already
+  # installed". So: the official python.org installer, checked by its signature, installed for all users.
+  $pyVer = '3.13.11'
+  $pyExe = Join-Path $env:TEMP "python-$pyVer-amd64.exe"
+  Write-Host "  Installing Python $pyVer for all users (official python.org installer)..."
+  try {
+    Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$pyVer/python-$pyVer-amd64.exe" -OutFile $pyExe -UseBasicParsing -TimeoutSec 300
+    $sig = Get-AuthenticodeSignature -FilePath $pyExe
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
+      Remove-Item $pyExe -Force -ErrorAction SilentlyContinue
+      Die 'The downloaded Python installer is not signed by the Python Software Foundation - stopped.'
+    }
+    $target = Join-Path $env:ProgramFiles 'Python313'
+    $proc = Start-Process -FilePath $pyExe -Wait -PassThru -ArgumentList '/quiet', 'InstallAllUsers=1', 'PrependPath=0',
+      'Include_test=0', 'Include_launcher=0', 'Shortcuts=0', "TargetDir=`"$target`""
+    if ($proc.ExitCode -ne 0) { Warn "Python installer exit code: $($proc.ExitCode)" }
+  } catch {
+    Warn "Download or installation failed: $($_.Exception.Message)"
+  } finally {
+    Remove-Item $pyExe -Force -ErrorAction SilentlyContinue
+  }
   $Python = Find-Python
-  if (-not $Python) { Die 'Python installation failed - install Python 3.12 from python.org (for all users), then run again.' }
+  if (-not $Python -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Host '  Trying winget...'
+    winget install --id Python.Python.3.13 -e --scope machine --silent --force --accept-package-agreements --accept-source-agreements
+    $Python = Find-Python
+  }
+  if (-not $Python) {
+    Die ('No Python in Program Files. Install Python 3.13 from python.org: Customize installation > ' +
+         '"Install Python 3.13 for all users" (C:\Program Files\Python313), then run install.cmd again.')
+  }
 }
 Ok "Python: $Python"
+}
 
 # ------------------------------------------------------------------ stop the running copy
 $existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
@@ -108,6 +153,8 @@ if (Test-Path "$AppDir\web\vendor") { Copy-Item "$AppDir\web\vendor" $vendorKeep
 foreach ($d in 'app', 'web', 'tests') { if (Test-Path "$AppDir\$d") { Remove-Item "$AppDir\$d" -Recurse -Force } }
 foreach ($d in 'app', 'web', 'tests') { Copy-Item (Join-Path $Src $d) (Join-Path $AppDir $d) -Recurse }
 if (Test-Path $vendorKeep) { Copy-Item $vendorKeep "$AppDir\web\vendor" -Recurse; Remove-Item $vendorKeep -Recurse -Force }
+$reqOld = Join-Path $AppDir 'requirements-windows.txt'
+$ReqChanged = -not ((Test-Path $reqOld) -and ((Get-FileHash $reqOld).Hash -eq (Get-FileHash (Join-Path $Src 'requirements-windows.txt')).Hash))
 Copy-Item (Join-Path $Src 'requirements-windows.txt'), (Join-Path $Src 'uninstall.ps1') $AppDir -Force
 Ok 'Done'
 
@@ -139,11 +186,15 @@ if ((Test-Path $VCfg) -and -not (Test-ProtectedPath ((Select-String -Path $VCfg 
   Remove-Item (Join-Path $AppDir 'venv') -Recurse -Force  # built on an unprotected Python earlier: rebuild
 }
 if (-not (Test-Path $VPy)) { & $Python -m venv (Join-Path $AppDir 'venv'); if ($LASTEXITCODE -ne 0) { Die 'Creating the virtual environment failed.' } }
-# Wheels only: no package build scripts run with administrator rights
-& $VPy -m pip install -q --upgrade --only-binary=:all: pip 2>$null | Out-Null
-& $VPy -m pip install -q --upgrade --only-binary=:all: -r (Join-Path $AppDir 'requirements-windows.txt')
-if ($LASTEXITCODE -ne 0) { Die 'Installing the Python packages failed (internet connection?).' }
-Ok 'Dependencies installed'
+if ($Quick -and -not $ReqChanged) {
+  Ok 'Dependencies unchanged - kept'
+} else {
+  # Wheels only: no package build scripts run with administrator rights
+  & $VPy -m pip install -q --upgrade --only-binary=:all: pip 2>$null | Out-Null
+  & $VPy -m pip install -q --upgrade --only-binary=:all: -r (Join-Path $AppDir 'requirements-windows.txt')
+  if ($LASTEXITCODE -ne 0) { Die 'Installing the Python packages failed (internet connection?).' }
+  Ok 'Dependencies installed'
+}
 
 # ------------------------------------------------------------------ browser components (offline use)
 Step 'Download web components (terminal, QR code)'
@@ -176,6 +227,11 @@ Ok 'Command-line tool: lapios (help: lapios help, in an administrator terminal)'
 
 # ------------------------------------------------------------------ service (scheduled task as SYSTEM)
 Step 'Background service'
+$PortChanged = "$Port" -ne "$PrevPort"
+if ($Quick -and -not $PortChanged) {
+  Start-ScheduledTask -TaskName $Task
+  Ok 'The LapiOS task was restarted with the new files'
+} else {
 @{ LAPIOS_PORT = $Port; LAPIOS_DATA = $DataDir } | ConvertTo-Json | Set-Content -Path $ConfFile -Encoding ASCII
 $action    = New-ScheduledTaskAction -Execute (Join-Path $AppDir 'venv\Scripts\pythonw.exe') -Argument "`"$AppDir\app\main.py`"" -WorkingDirectory $AppDir
 $trigger   = New-ScheduledTaskTrigger -AtStartup
@@ -192,6 +248,7 @@ Remove-NetFirewallRule -Name 'LapiOS' -ErrorAction SilentlyContinue
 New-NetFirewallRule -Name 'LapiOS' -DisplayName 'LapiOS web interface' -Direction Inbound -Protocol TCP -LocalPort $Port `
   -Action Allow -Profile Private, Domain | Out-Null
 Ok "Firewall: TCP $Port allowed on private networks"
+}
 
 # ------------------------------------------------------------------ start-up check
 Step 'Checking start-up'
@@ -206,13 +263,13 @@ if (-not $up) {
 }
 Ok 'The web interface is responding'
 
-if ($env:SKIP_SELFTEST -ne '1') {
+if ($env:SKIP_SELFTEST -ne '1' -and (-not $Quick -or $env:SELFTEST -eq '1')) {
   Step 'Self-test (on an isolated test instance; your settings are not touched)'
   & $VPy (Join-Path $AppDir 'tests\selftest.py')
   if ($LASTEXITCODE -eq 0) { Ok 'All tests passed' } else { Warn 'Some tests failed - LapiOS still runs. Run again later: lapios selftest' }
 }
 
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+if (-not $Quick -and -not (Get-Command docker -ErrorAction SilentlyContinue)) {
   Write-Host ''
   Warn 'Docker Desktop is not installed - it is needed for the app store and containers:'
   Warn '  winget install Docker.DockerDesktop   (then sign in once so Docker starts)'

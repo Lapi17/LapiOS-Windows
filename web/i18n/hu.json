@@ -2061,5 +2061,17 @@
 "Invalid route (Windows does not allow : < > | ? * or a trailing dot/space in names).": "Érvénytelen útvonal (Windowson a névben nem lehet : < > | ? *, sem záró pont vagy szóköz).",
 "On Windows only administrators can extract 7z and rar archives.": "Windowson 7z és rar archívumot csak rendszergazda bonthat ki.",
 "The data folder must be an absolute path (e.g. D:/LapiOS-Data).": "Az adatmappa teljes elérési út legyen (pl. D:/LapiOS-Data).",
-"Choose a folder on a drive.": "Válassz egy mappát valamelyik meghajtón."
+"Choose a folder on a drive.": "Válassz egy mappát valamelyik meghajtón.",
+"Name in the top left corner": "Név a bal felső sarokban",
+"Logo": "Logó",
+"Upload logo…": "Logó feltöltése…",
+"Default logo": "Alapértelmezett logó",
+"PNG, JPEG, WebP or GIF, max. 1 MB; a square image looks best.": "PNG, JPEG, WebP vagy GIF, legfeljebb 1 MB; négyzetes kép mutat a legjobban.",
+"Name saved.": "Név elmentve.",
+"Logo set.": "Logó beállítva.",
+"Default logo restored.": "Alapértelmezett logó visszaállítva.",
+"The name can be at most 30 characters.": "A név legfeljebb 30 karakter lehet.",
+"The logo is too large (max. 1 MB).": "A logó túl nagy (legfeljebb 1 MB).",
+"The logo must be a PNG, JPEG, WebP or GIF image.": "A logó PNG, JPEG, WebP vagy GIF kép lehet.",
+"No own logo.": "Nincs saját logó."
 }

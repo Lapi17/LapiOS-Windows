@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import HTTPException
 
-VERSION = "1.2.1"
+VERSION = "1.3.1"
 PRODUCT = "LapiOS"
 IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"
@@ -206,6 +206,8 @@ def atomic_write_json(path, data, mode=0o600):
 
 DEFAULT_SETTINGS = {
     "accent": "#7c5cff",
+    "brand_name": "",  # name in the top left corner and on the login page (empty: LapiOS)
+    "brand_logo": "",  # "custom:<time>" when an own logo is uploaded
     "wallpaper": "aurora",
     "data_root": "C:/LapiOS-Data" if IS_WINDOWS else "/DATA",  # compose host paths: forward slashes
     "language": "en",

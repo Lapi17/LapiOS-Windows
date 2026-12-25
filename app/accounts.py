@@ -51,6 +51,7 @@ def auth_status(request: Request):
     s = core.config.settings
     return {"setup": core.is_setup_done(), "user": core.check_token(request.cookies.get(core.SESSION_COOKIE)),
             "accent": s["accent"], "wallpaper": s["wallpaper"], "language": s.get("language", "en"), "hostname": socket.gethostname(), "platform": core.PLATFORM,
+            "brand_name": s.get("brand_name") or "", "brand_logo": s.get("brand_logo") or "",
             "version": core.VERSION, "product": core.PRODUCT}
 
 

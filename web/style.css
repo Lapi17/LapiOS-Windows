@@ -81,6 +81,7 @@ svg.i.lg { width: 22px; height: 22px; }
 .logo-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
   background: linear-gradient(135deg, var(--accent), #22d3ee); box-shadow: 0 6px 20px rgba(var(--accent-rgb), 0.45); }
 .logo-mark svg { width: 20px; height: 20px; stroke: #fff; }
+.logo-mark img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
 .logo small { display: block; font-weight: 500; font-size: 11px; color: var(--muted); margin-top: -2px; }
 #nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; }
 #nav a {

@@ -80,7 +80,7 @@ async def lifespan(_app):
 app = FastAPI(title="LapiOS", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
 PUBLIC = {("GET", "/api/auth/status"), ("POST", "/api/auth/login"), ("POST", "/api/auth/setup"),
-          ("GET", "/api/settings/wallpaper")}
+          ("GET", "/api/settings/wallpaper"), ("GET", "/api/settings/logo")}
 
 # Endpoints accessible by normal (non-administrator) users: (method, route, prefix-e)
 USER_RULES = [

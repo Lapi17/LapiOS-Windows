@@ -185,6 +185,10 @@ Pages.settings = {
           ${ACCENTS.map(c => `<button class="btn icon" data-c="${c}" style="background:${c};border-color:${c === s.accent ? '#fff' : 'transparent'};border-width:2px" title="${c}"></button>`).join('')}
           <input type="color" id="ap-custom" value="${esc(s.accent)}" style="width:40px;height:34px;border:0;background:none;cursor:pointer" title="Custom color"></div></div>
         <div class="field" style="max-width:280px"><label>Language</label><select class="input" id="ap-lang" data-notr><option value="en">English</option><option value="hu">Magyar</option></select></div>
+        <div class="field"><label>Name in the top left corner</label><div class="row"><input class="input" id="br-name" maxlength="30" placeholder="LapiOS" value="${esc(s.brand_name || '')}"><button class="btn" id="br-save">Save</button></div></div>
+        <div class="field"><label>Logo</label><div class="row wrap"><div class="logo-mark" id="br-prev">${App.brandLogo(s)}</div>
+          <button class="btn sm" id="br-up">${icon('upload', 'sm')} Upload logo…</button><button class="btn ghost sm" id="br-reset" ${s.brand_logo ? '' : 'hidden'}>${icon('undo', 'sm')} Default logo</button></div>
+          <div class="hint">PNG, JPEG, WebP or GIF, max. 1 MB; a square image looks best.</div><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden id="br-file"></div>
         <div class="field"><label>Background</label><div class="row wrap" id="ap-wp">
           ${WALLPAPERS.map(([k, n]) => `<button class="chip ${s.wallpaper === k ? 'active' : ''}" data-w="${k}">${n}</button>`).join('')}
           <button class="chip ${String(s.wallpaper).startsWith('custom') ? 'active' : ''}" id="ap-up">${icon('upload', 'sm')} Custom image…</button></div></div>
@@ -216,6 +220,27 @@ Pages.settings = {
     $$('[data-w]', body).forEach(b => {
       b.onclick = () => { $$('#ap-wp .chip', body).forEach(x => x.classList.toggle('active', x === b)); saveLook({ wallpaper: b.dataset.w }); };
     });
+    const brandDone = (settings, msg) => {
+      State.settings = settings;
+      App.applyBrand(settings);
+      $('#br-prev', body).innerHTML = App.brandLogo(settings);
+      $('#br-reset', body).hidden = !settings.brand_logo;
+      toast(msg);
+    };
+    $('#br-save', body).onclick = async () => {
+      try { brandDone((await PUT('/api/settings', { brand_name: $('#br-name', body).value.trim() })).settings, 'Name saved.'); } catch (e) { toastErr(e); }
+    };
+    $('#br-name', body).onkeydown = e => { if (e.key === 'Enter') $('#br-save', body).click(); };
+    $('#br-up', body).onclick = () => $('#br-file', body).click();
+    $('#br-file', body).onchange = async e => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try { brandDone((await api('/api/settings/logo', { method: 'PUT', body: f, contentType: 'application/octet-stream' })).settings, 'Logo set.'); } catch (err) { toastErr(err); }
+    };
+    $('#br-reset', body).onclick = async () => {
+      try { brandDone((await api('/api/settings/logo', { method: 'DELETE' })).settings, 'Default logo restored.'); } catch (e) { toastErr(e); }
+    };
     $('#ap-up', body).onclick = () => $('#ap-file', body).click();
     $('#ap-file', body).onchange = async e => {
       const f = e.target.files[0];

@@ -342,7 +342,8 @@ def settings_get(request: Request):
     user = core.current_user(request)
     s = core.config.settings
     if user.get("role") != "admin":  # Alert tokens and internal settings are only accessible to the administrator
-        s = {k: v for k, v in s.items() if k in ("accent", "wallpaper", "quick_links", "tile_order", "show_hidden", "dashboard", "language")}
+        s = {k: v for k, v in s.items() if k in ("accent", "wallpaper", "quick_links", "tile_order", "show_hidden", "dashboard", "language",
+                                                 "brand_name", "brand_logo")}
         s["file_bookmarks"] = user.get("roots") or []
     return {"settings": s, "username": user.get("username"), "user": user}
 
@@ -384,6 +385,11 @@ def settings_put(data: dict = Body(...)):
         patch["accent"] = data["accent"]
     if "wallpaper" in data:
         patch["wallpaper"] = str(data["wallpaper"])[:40]
+    if "brand_name" in data:
+        name = str(data["brand_name"] or "").strip()
+        if len(name) > 30 or any(ord(c) < 32 for c in name):
+            core.fail("The name can be at most 30 characters.")
+        patch["brand_name"] = name
     if "data_root" in data:
         p = str(data["data_root"]).strip()
         if core.IS_WINDOWS:
@@ -471,6 +477,67 @@ async def wallpaper_upload(request: Request):
         f.write(ctype.split(";")[0])
     core.config.update_settings({"wallpaper": "custom:%d" % int(time.time())})
     return {"ok": True}
+
+
+LOGO = os.path.join(core.DATA_DIR, "logo")
+# Own logo: raster images only, recognised by their first bytes (an SVG could carry scripts)
+LOGO_TYPES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF87a", "image/gif"),
+              (b"GIF89a", "image/gif"))
+
+
+def _logo_type(data):
+    for magic, mime in LOGO_TYPES:
+        if data.startswith(magic):
+            return mime
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@router.put("/api/settings/logo")
+async def logo_upload(request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > 1024 * 1024:
+            core.fail("The logo is too large (max. 1 MB).", 413)
+    mime = _logo_type(bytes(data[:16]))
+    if not mime:
+        core.fail("The logo must be a PNG, JPEG, WebP or GIF image.")
+    tmp = LOGO + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, LOGO)
+    with open(LOGO + ".type", "w") as f:
+        f.write(mime)
+    core.config.update_settings({"brand_logo": "custom:%d" % int(time.time())})
+    return {"ok": True, "settings": core.config.settings}
+
+
+@router.delete("/api/settings/logo")
+def logo_reset():
+    for f in (LOGO, LOGO + ".type"):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    core.config.update_settings({"brand_logo": ""})
+    return {"ok": True, "settings": core.config.settings}
+
+
+@router.get("/api/settings/logo")
+def logo_get():
+    if not os.path.exists(LOGO):
+        core.fail("No own logo.", 404)
+    try:
+        with open(LOGO + ".type") as f:
+            mime = f.read().strip()
+    except OSError:
+        mime = ""
+    if mime not in {m for _b, m in LOGO_TYPES} | {"image/webp"}:
+        mime = "application/octet-stream"
+    return FileResponse(LOGO, media_type=mime, headers={"Cache-Control": "public, max-age=86400",
+                                                         "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
 @router.get("/api/settings/wallpaper")

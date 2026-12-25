@@ -139,6 +139,7 @@ const App = {
     I18n.apply(st.language);
     App.applyTheme(st.accent, st.wallpaper);
     $('#side-host').textContent = st.hostname;
+    App.applyBrand(st);
     $('#side-ver').textContent = `LapiOS v${st.version}`;
     if (!st.setup) return App.showAuth('setup', st);
     if (!st.user) return App.showAuth('login', st);
@@ -149,6 +150,17 @@ const App = {
     try { await POST('/api/auth/logout'); } catch (e) { /* mindegy */ }
     location.hash = '';
     location.reload();
+  },
+
+  /* Own name and logo (Settings > Appearance) in the top left corner and on the login page */
+  brandName(s) { return (s && s.brand_name) || 'LapiOS'; },
+  brandLogo(s) {
+    return s && s.brand_logo ? `<img src="/api/settings/logo?v=${encodeURIComponent(s.brand_logo)}" alt="">` : LOGO_SVG;
+  },
+  applyBrand(s) {
+    const n = $('#side-name'), l = $('#side-logo');
+    if (n) n.textContent = App.brandName(s);
+    if (l) l.innerHTML = App.brandLogo(s);
   },
 
   applyTheme(accent, wallpaper) {
@@ -178,7 +190,7 @@ const App = {
     box.hidden = false;
     const setup = mode === 'setup';
     box.innerHTML = `<form class="card auth-card" autocomplete="on">
-      <div class="logo"><div class="logo-mark">${LOGO_SVG}</div>LapiOS</div>
+      <div class="logo"><div class="logo-mark">${App.brandLogo(st)}</div>${esc(App.brandName(st))}</div>
       <h2>${setup ? 'Welcome to LapiOS!' : 'Login'}</h2>
       <p>${setup ? 'Create administrator account to begin.' : esc(st.hostname || '')}</p>
       <div data-cred>
