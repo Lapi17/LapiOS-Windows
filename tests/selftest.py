@@ -187,6 +187,24 @@ def unit_tests(tmp):
         check("GitHub update: only packages signed with the release key", t_sig)
     except ImportError:
         mark("GitHub update: signature check (cryptography not installed)", False, "pip install cryptography")
+    def t_update_task():
+        import xml.etree.ElementTree as ET
+        text = ghupdate._task_xml(r"C:\Data & Co\update\run-update.ps1")
+        ns = "{http://schemas.microsoft.com/windows/2004/02/mit/task}"
+        root = ET.fromstring(text.split("?>", 1)[1])
+        assert r'"C:\Data & Co\update\run-update.ps1"' in root.find(".//%sArguments" % ns).text
+        assert "StartBoundary" not in text  # no date: its format depends on the language of Windows
+        if IS_WINDOWS and not WINE:  # the Task Scheduler itself reads the definition (nothing is registered)
+            import pythoncom
+            import win32com.client
+            pythoncom.CoInitialize()
+            service = win32com.client.Dispatch("Schedule.Service")
+            service.Connect()
+            task = service.NewTask(0)
+            task.XmlText = text
+            assert task.Principal.UserId in ("S-1-5-18", "SYSTEM") and task.Actions.Count == 1
+        return True
+    check("GitHub update: Windows update task (any language)", t_update_task)
     check("GitHub update: release key is a valid Ed25519 public key", lambda: len(bytes.fromhex(ghupdate.RELEASE_PUBLIC_KEY)) == 32)
 
     def t_extract():

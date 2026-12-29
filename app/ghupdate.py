@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter
 
@@ -160,22 +161,47 @@ def run():
     os.makedirs(UPDATE_DIR, mode=0o700, exist_ok=True)
     if core.IS_LINUX:
         return _run_linux(data, info["version"])
-    pkg = _extract(data, info["version"])
-    runner = os.path.join(UPDATE_DIR, "run-update.ps1")  # the task command line is limited to 261 characters
-    with open(runner, "w", encoding="utf-8") as f:
-        f.write("$env:SKIP_SELFTEST = '1'\r\n& '%s' *> '%s'\r\n" % (os.path.join(pkg, "install.ps1").replace("'", "''"),
-                                                               LOG.replace("'", "''")))
-    cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s"' % runner
-    code, out, err = core.run(["schtasks", "/Create", "/F", "/TN", TASK, "/RU", "SYSTEM", "/RL", "HIGHEST",
-                               "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2000", "/TR", cmd], timeout=30)
+    return _run_windows(_extract(data, info["version"]), info["version"])
+
+
+def _task_xml(runner):
+    """The one-off SYSTEM task. As XML, because the command line of schtasks wants a start date in the format of the
+    Windows language (a Hungarian Windows refuses 01/01/2000); it also lets the update run on battery power."""
+    args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s"' % runner
+    return """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>LapiOS update</Description></RegistrationInfo>
+  <Triggers />
+  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>powershell.exe</Command><Arguments>%s</Arguments></Exec></Actions>
+</Task>
+""" % xml_escape(args)
+
+
+def _run_windows(pkg, version):
+    runner = os.path.join(UPDATE_DIR, "run-update.ps1")
+    with open(runner, "w", encoding="utf-8-sig") as f:  # with BOM: PowerShell 5.1 reads it as UTF-8
+        f.write("$env:SKIP_SELFTEST = '1'\n& '%s' *> '%s'\n" % (os.path.join(pkg, "install.ps1").replace("'", "''"),
+                                                             LOG.replace("'", "''")))
+    xml = os.path.join(UPDATE_DIR, "update-task.xml")
+    with open(xml, "w", encoding="utf-16") as f:
+        f.write(_task_xml(runner))
+    code, out, err = core.run(["schtasks", "/Create", "/F", "/TN", TASK, "/XML", xml], timeout=30)
     if code != 0:
         core.fail("The update task could not be created: %s" % (err or out).strip()[:300])
-    core.config.set_state("github_update", {"from": core.VERSION, "to": info["version"], "started": time.time()})
-    core.events.add("info", "LapiOS update started", "%s -> %s" % (core.VERSION, info["version"]), "system")
+    core.config.set_state("github_update", {"from": core.VERSION, "to": version, "started": time.time()})
+    core.events.add("info", "LapiOS update started", "%s -> %s" % (core.VERSION, version), "system")
     code, out, err = core.run(["schtasks", "/Run", "/TN", TASK], timeout=30)
     if code != 0:
         core.fail("The update could not be started: %s" % (err or out).strip()[:300])
-    return {"ok": True, "version": info["version"]}
+    return {"ok": True, "version": version}
 
 
 def _run_linux(data, version):
