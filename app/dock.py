@@ -843,6 +843,73 @@ def stack_action(name: str, data: dict = Body(...)):
     return {"job": job.id}
 
 
+# ----------------------------------------------------------------- apps that follow their GitHub repository
+# "follow" in the catalog: GitHub builds the image from every change of the repository; when it changes, the installed
+# application is updated. A stopped application, or one whose image the user has set to something else, is left alone.
+FOLLOW_RETRY = 6 * 3600  # the same image is not tried again sooner after a failed update
+
+
+def _follow_compose(text, follow):
+    """The compose text with the followed image, or None if the application uses another image."""
+    images = app_images({"compose": text.splitlines()})
+    if follow["image"] in images:
+        return text
+    if follow.get("was") in images:  # installed before it followed the repository
+        return "\n".join(l.replace(follow["was"], follow["image"]) if l.split("image:", 1)[-1].strip() == follow["was"] else l
+                         for l in text.split("\n"))
+    return None
+
+
+def _follow_changed(image, containers):
+    """The digest of the image in the registry if a container runs another one, otherwise None."""
+    c = client()
+    repo = image.rsplit(":", 1)[0]
+    # the name comes from the settings of the container: the list shows only an ID once the tag has moved on
+    details = [c.api.inspect_container(x["id"]) for x in containers]
+    details = [d for d in details if d["Config"]["Image"].split("@")[0].rsplit(":", 1)[0] == repo]
+    if not details:
+        return None
+    digest = c.images.get_registry_data(image).id
+    for d in details:
+        if not any(x.endswith("@" + digest) for x in c.images.get(d["Image"]).attrs.get("RepoDigests") or []):
+            return digest
+    return None
+
+
+def follow_repos():
+    if not os.path.isdir(core.APPS_DIR) or not docker_available() or not client(required=False):
+        return []
+    apps = {a["id"]: a["follow"] for a in catalog()["apps"] if a.get("follow")}
+    started, conts = [], list_containers()
+    for name in sorted(os.listdir(core.APPS_DIR)):
+        d = os.path.join(core.APPS_DIR, name)
+        f, follow = find_compose(d), apps.get(read_meta(d).get("app_id"))
+        if not f or not follow:
+            continue
+        with open(f, encoding="utf-8") as fh:
+            text = fh.read()
+        new = _follow_compose(text, follow)
+        running = [c for c in conts if c["project"] == name and c["state"] == "running"]
+        if new is None or not running:
+            continue
+        try:
+            digest = _follow_changed(follow["image"], running)
+        except Exception:  # no internet, or the registry does not answer: next time
+            continue
+        tried = (core.config.state("follow") or {}).get(name) or {}
+        if not digest or (tried.get("digest") == digest and time.time() - tried.get("time", 0) < FOLLOW_RETRY):
+            continue
+        core.config.set_state("follow", dict(core.config.state("follow") or {}, **{name: {"digest": digest, "time": time.time()}}))
+        if new != text:
+            shutil.copy2(f, f + ".bak")
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write(new)
+        core.events.add("info", "Application update from its repository", "%s: %s" % (name, follow["repo"]), "docker")
+        stack_action(name, {"action": "update"})
+        started.append(name)
+    return started
+
+
 @router.get("/api/stacks/{name}/logs")
 def stack_logs(name: str, tail: int = 300):
     base, cwd = stack_command(name)

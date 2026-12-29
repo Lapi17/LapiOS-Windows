@@ -452,7 +452,7 @@ def settings_put(data: dict = Body(...)):
         patch["dashboard"] = {k: bool(v) for k, v in data["dashboard"].items() if k in core.DEFAULT_SETTINGS["dashboard"]}
     if isinstance(data.get("automation"), dict):
         a = data["automation"]
-        clean = {k: bool(a[k]) for k in ("update_check", "system_updates", "system_reboot", "app_updates", "docker_prune",
+        clean = {k: bool(a[k]) for k in ("update_check", "system_updates", "system_reboot", "app_updates", "repo_updates", "docker_prune",
                                          "firewall_sync") if k in a}
         if "trash_days" in a:
             try:

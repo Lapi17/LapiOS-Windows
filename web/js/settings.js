@@ -334,6 +334,7 @@ Pages.settings = {
       <label class="check mb" style="display:flex"><input type="checkbox" id="au-sys" ${a.system_updates ? 'checked' : ''}> <span><b>Linux system automatic update</b> weekly (Sunday 03:00) – installation of all available package updates</span></label>
       <label class="check mb" style="display:flex;margin-left:26px"><input type="checkbox" id="au-reboot" ${a.system_reboot ? 'checked' : ''}> <span><b>Automatic restart</b>If update requires (e.g., new kernel or GPU driver) – otherwise just notification</span></label>
       <label class="check mb" style="display:flex"><input type="checkbox" id="au-apps" ${a.app_updates ? 'checked' : ''}> <span><b>Automatic Docker application updates</b> weekly (Sunday 04:00) – new image download and restart</span></label>
+      <label class="check mb" style="display:flex"><input type="checkbox" id="au-repo" ${a.repo_updates !== false ? 'checked' : ''}> <span><b>Follow GitHub repositories</b> – applications linked to their repository (KMShare) are updated automatically within 15 minutes of a new build</span></label>
       <label class="check mb" style="display:flex"><input type="checkbox" id="au-prune" ${a.docker_prune ? 'checked' : ''}> <span><b>Docker cleanup</b> weekly (Sunday 05:00) – deletion of unused old images</span></label>
       <label class="check mb" style="display:flex"><input type="checkbox" id="au-fw" ${a.firewall_sync !== false ? 'checked' : ''}> <span><b>Automatically open application ports on the firewall</b> – After installation/startup and every 5 minutes if the firewall is enabled</span></label>
       <div class="field" style="max-width:340px"><label>Trash automatic deletion (days, 0 = never)</label><input class="input" type="number" min="0" max="3650" id="au-trash" value="${a.trash_days}"></div>
@@ -341,7 +342,7 @@ Pages.settings = {
       <div class="tiny muted mt">Scheduled backups are not allowed. <a href="#/backups">Backups</a> You can configure this on the page. The results of automatic jobs will appear in the notifications.</div></div></div>`;
     $('#au-save', body).onclick = async () => {
       try {
-        State.settings = (await PUT('/api/settings', { automation: { update_check: $('#au-upd', body).checked, system_updates: $('#au-sys', body).checked, system_reboot: $('#au-reboot', body).checked, app_updates: $('#au-apps', body).checked,
+        State.settings = (await PUT('/api/settings', { automation: { update_check: $('#au-upd', body).checked, system_updates: $('#au-sys', body).checked, system_reboot: $('#au-reboot', body).checked, app_updates: $('#au-apps', body).checked, repo_updates: $('#au-repo', body).checked,
           docker_prune: $('#au-prune', body).checked, firewall_sync: $('#au-fw', body).checked, trash_days: +$('#au-trash', body).value } })).settings;
         toast('Automation saved.');
       } catch (e) { toastErr(e); }

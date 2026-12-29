@@ -214,6 +214,7 @@ Pages.apps = {
         <div class="field mt"><textarea class="editor" style="height:40vh" spellcheck="false" data-yaml></textarea>
         <div class="hint">If you modify here, this content will be deployed instead of the above fields.</div></div></details>
       <div class="tiny muted mt">${icon('shield', 'sm')} Source: <b>${esc(app.publisher_label || '')}</b> – ${(app.images || []).map(i => `<span class="mono">${esc(i)}</span>`).join(', ')}</div>
+      ${app.follow ? `<div class="tiny muted">${icon('refresh', 'sm')} <span>Follows its GitHub repository, updated automatically:</span> <a href="${esc(app.follow.repo)}" target="_blank" rel="noopener">${esc(app.follow.repo)}</a></div>` : ''}
       <div class="tiny muted">Timezone: ${esc(d.TZ)} · User (PUID/PGID): ${esc(d.PUID)}/${esc(d.PGID)}.</div></div>`);
     const fbox = $('[data-fields]', body);
     const touched = new Set();

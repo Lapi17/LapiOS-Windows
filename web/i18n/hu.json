@@ -2151,5 +2151,10 @@
 "Clean, customizable file manager and file sharing server: upload, search, preview, share links with password and expiry, users with their own folders and permissions, personalized look and sign-in page. Sign in with the username and password given here.": "Letisztult, testreszabható fájlkezelő és fájlmegosztó szerver: feltöltés, keresés, előnézet, jelszóval és lejárattal védhető megosztási linkek, felhasználók saját mappákkal és jogokkal, egyéni kinézet és belépőoldal. Az itt megadott felhasználónévvel és jelszóval lépj be.",
 "Admin password (min. 12 characters)": "Admin jelszó (min. 12 karakter)",
 "Language (en, hu, de...)": "Nyelv (en, hu, de...)",
-"Folder to share": "Megosztott mappa"
+"Folder to share": "Megosztott mappa",
+"Follow GitHub repositories": "GitHub-repók követése",
+"– applications linked to their repository (KMShare) are updated automatically within 15 minutes of a new build": "– a repójukhoz kötött alkalmazások (KMShare) az új build után 15 percen belül maguktól frissülnek",
+"Follows its GitHub repository, updated automatically:": "A GitHub-repóját követi, magától frissül:",
+"Application update from its repository": "Alkalmazás frissítése a repójából",
+"Repository update check failed": "A repó frissítésének ellenőrzése sikertelen"
 }

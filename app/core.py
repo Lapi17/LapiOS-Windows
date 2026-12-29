@@ -18,7 +18,7 @@ import uuid
 
 from fastapi import HTTPException
 
-VERSION = "1.5.4"
+VERSION = "1.5.5"
 PRODUCT = "LapiOS"
 IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"
@@ -353,7 +353,7 @@ DEFAULT_SETTINGS = {
         "internet": True, "security": True,
     },
     "dashboard": {"stats": True, "apps": True, "charts": True, "system": True, "links": True, "network": True},
-    "automation": {"update_check": True, "system_updates": False, "system_reboot": False, "app_updates": False, "docker_prune": False, "trash_days": 30,
+    "automation": {"update_check": True, "system_updates": False, "system_reboot": False, "app_updates": False, "repo_updates": True, "docker_prune": False, "trash_days": 30,
                    "firewall_sync": True},
 }
 

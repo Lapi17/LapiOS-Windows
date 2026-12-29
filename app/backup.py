@@ -470,6 +470,9 @@ class Scheduler(threading.Thread):
                 core.events.add("err", "Automatic system update failed", str(e), "system")
         if auto.get("app_updates") and self._auto_due("auto_app_updates", "04:00", 6):
             self._update_apps()
+        if auto.get("repo_updates", True) and time.time() - getattr(self, "_repo_last", 0) > 900:
+            self._repo_last = time.time()
+            threading.Thread(target=self._follow_repos, daemon=True).start()
         if auto.get("firewall_sync", True) and time.time() - getattr(self, "_fw_last", 0) > 300:
             self._fw_last = time.time()
             import firewall
@@ -484,6 +487,14 @@ class Scheduler(threading.Thread):
     def _docker():
         import dock
         return dock.docker_available()
+
+    @staticmethod
+    def _follow_repos():
+        import dock
+        try:
+            dock.follow_repos()
+        except Exception as e:
+            core.events.add("warn", "Repository update check failed", str(e), "docker")
 
     @staticmethod
     def _update_check():

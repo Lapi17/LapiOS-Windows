@@ -586,6 +586,17 @@ def unit_tests(tmp):
         return True
     check("App Store: only images from trusted sources", t_trusted)
 
+    def t_follow():
+        follow = [a["follow"] for a in dock.catalog()["apps"] if a.get("follow")]
+        assert follow and all(f["repo"].startswith("https://github.com/") and dock.image_publisher(f["image"]) for f in follow)
+        f = {"image": "ghcr.io/x/a:edge", "was": "ghcr.io/x/a:latest"}
+        old = "services:\n  a:\n    image: ghcr.io/x/a:latest\n    ports: ['1:1']\n"
+        assert dock._follow_compose(old, f) == old.replace(":latest", ":edge")
+        assert dock._follow_compose(old.replace(":latest", ":edge"), f) == old.replace(":latest", ":edge")
+        assert dock._follow_compose(old.replace(":latest", ":1.0.0"), f) is None  # pinned by the user
+        return True
+    check("App Store: applications that follow their repository", t_follow)
+
     def t_ping_ranges():
         pm = sysinfo.PingMonitor()
         now = time.time()
