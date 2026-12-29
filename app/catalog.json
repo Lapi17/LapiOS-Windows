@@ -334,6 +334,45 @@
       ]
     },
     {
+      "id": "kmshare", "title": "KMShare", "icon": "https://cdn.jsdelivr.net/gh/Lapi17/KMShare@v1.1.0/server/web/icon-192.png", "category": "cloud",
+      "description": "Clean, customizable file manager and file sharing server: upload, search, preview, share links with password and expiry, users with their own folders and permissions, personalized look and sign-in page. Sign in with the username and password given here.",
+      "web": {"port_field": "PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Web port", "type": "port", "default": "8810"},
+        {"key": "USER", "label": "Admin username", "type": "text", "default": "admin"},
+        {"key": "PASSWORD", "label": "Admin password (min. 12 characters)", "type": "password", "default": "", "min": 12},
+        {"key": "LOCALE", "label": "Language (en, hu, de...)", "type": "text", "default": "en"},
+        {"key": "FILES", "label": "Folder to share", "type": "path", "default": "{{DATA_ROOT}}/KMShare"},
+        {"key": "DATA", "label": "Configuration folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  kmshare:",
+        "    image: ghcr.io/lapi17/kmshare:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "    environment:",
+        "      - 'PUID={{PUID}}'",
+        "      - 'PGID={{PGID}}'",
+        "      - 'TZ={{TZ}}'",
+        "      - 'KMSHARE_LOCALE={{LOCALE}}'",
+        "      - 'KMSHARE_ADMIN_USER={{USER}}'",
+        "      - 'KMSHARE_ADMIN_PASSWORD={{PASSWORD}}'",
+        "    volumes:",
+        "      - '{{FILES}}:/srv'",
+        "      - '{{DATA}}/config:/config'",
+        "    read_only: true",
+        "    tmpfs:",
+        "      - /tmp",
+        "    cap_drop: [ALL]",
+        "    cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID]",
+        "    security_opt:",
+        "      - no-new-privileges:true"
+      ]
+    },
+    {
       "id": "syncthing", "title": "Syncthing", "icon": "syncthing", "category": "cloud",
       "description": "Continuous, encrypted file synchronization tool within your devices, without cloud.",
       "web": {"port_field": "PORT"},

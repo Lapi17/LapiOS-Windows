@@ -2147,5 +2147,9 @@
 "Docker Desktop did not start in time. Open it on the computer running LapiOS and check its message.": "A Docker Desktop nem indult el időben. Nyisd meg azon a gépen, amelyen a LapiOS fut, és nézd meg, mit ír ki.",
 "Newer version available": "Van újabb verzió",
 "This version has no signed package yet, so it cannot be installed from here. Try again later, or download the installer from GitHub.": "Ehhez a verzióhoz még nincs aláírt csomag, ezért innen nem telepíthető. Próbáld később, vagy töltsd le a telepítőt a GitHubról.",
-"Video engine": "Videómotor"
+"Video engine": "Videómotor",
+"Clean, customizable file manager and file sharing server: upload, search, preview, share links with password and expiry, users with their own folders and permissions, personalized look and sign-in page. Sign in with the username and password given here.": "Letisztult, testreszabható fájlkezelő és fájlmegosztó szerver: feltöltés, keresés, előnézet, jelszóval és lejárattal védhető megosztási linkek, felhasználók saját mappákkal és jogokkal, egyéni kinézet és belépőoldal. Az itt megadott felhasználónévvel és jelszóval lépj be.",
+"Admin password (min. 12 characters)": "Admin jelszó (min. 12 karakter)",
+"Language (en, hu, de...)": "Nyelv (en, hu, de...)",
+"Folder to share": "Megosztott mappa"
 }

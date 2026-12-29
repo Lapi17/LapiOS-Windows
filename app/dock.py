@@ -867,7 +867,7 @@ TRUSTED_PUBLISHERS = {
     "ghcr.io/immich-app/": "official", "ghcr.io/home-assistant/": "official", "ghcr.io/esphome/": "official",
     "ghcr.io/advplyr/": "official", "ghcr.io/open-webui/": "official", "ghcr.io/paperless-ngx/": "official",
     "ghcr.io/mealie-recipes/": "official", "ghcr.io/dgtlmoon/": "official", "ghcr.io/sysadminsmedia/": "official",
-    "ghcr.io/alexta69/": "official", "ghcr.io/flaresolverr/": "official", "ghcr.io/wg-easy/": "official",
+    "ghcr.io/lapi17/": "official", "ghcr.io/alexta69/": "official", "ghcr.io/flaresolverr/": "official", "ghcr.io/wg-easy/": "official",
     "ghcr.io/requarks/": "official", "ghcr.io/koush/": "official", "ghcr.io/gethomepage/": "official",
     "registry.gitlab.com/crafty-controller/": "official", "codeberg.org/forgejo/": "official",
     "docker.n8n.io/n8nio/": "official", "docker.io/valkey/": "official", "docker.io/library/": "docker",
