@@ -2156,5 +2156,9 @@
 "– applications linked to their repository (KMShare) are updated automatically within 15 minutes of a new build": "– a repójukhoz kötött alkalmazások (KMShare) az új build után 15 percen belül maguktól frissülnek",
 "Follows its GitHub repository, updated automatically:": "A GitHub-repóját követi, magától frissül:",
 "Application update from its repository": "Alkalmazás frissítése a repójából",
-"Repository update check failed": "A repó frissítésének ellenőrzése sikertelen"
+"Repository update check failed": "A repó frissítésének ellenőrzése sikertelen",
+"Public page for your server that you can safely share: live charts, CPU load and temperature, date, uptime, your links with a green or red status, and widgets. Two ports: the public page, and a private admin page where you change everything. Share only the public port on the internet.": "Nyugodtan megosztható nyilvános oldal a szerveredhez: élő grafikonok, processzor-terheltség és hőmérséklet, dátum, üzemidő, a linkjeid zöld vagy piros állapotjelzővel, és widgetek. Két port: a nyilvános oldal, és egy privát admin felület, ahol minden módosítható. Az internet felé csak a nyilvános portot nyisd meg.",
+"Public page port": "Nyilvános oldal portja",
+"Private admin page port": "Privát admin felület portja",
+"Links, optional (Name|https://address; Name|https://address)": "Linkek, nem kötelező (Név|https://cím; Név|https://cím)"
 }

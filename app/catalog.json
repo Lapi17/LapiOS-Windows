@@ -2449,6 +2449,39 @@
       ]
     },
     {
+      "id": "kmdashboard", "follow": {"repo": "https://github.com/Lapi17/KMDashboard", "image": "ghcr.io/lapi17/kmdashboard:latest"},
+      "title": "KM Dashboard", "icon": "https://cdn.jsdelivr.net/gh/Lapi17/KMDashboard@v1.0.0/docs/icon-192.png", "category": "dev",
+      "description": "Public page for your server that you can safely share: live charts, CPU load and temperature, date, uptime, your links with a green or red status, and widgets. Two ports: the public page, and a private admin page where you change everything. Share only the public port on the internet.",
+      "web": {"port_field": "ADMIN_PORT"},
+      "fields": [
+        {"key": "PORT", "label": "Public page port", "type": "port", "default": "8811"},
+        {"key": "ADMIN_PORT", "label": "Private admin page port", "type": "port", "default": "8812"},
+        {"key": "PASSWORD", "label": "Admin password (min. 12 characters)", "type": "password", "default": "", "min": 12},
+        {"key": "LINKS", "label": "Links, optional (Name|https://address; Name|https://address)", "type": "text", "default": "", "required": false},
+        {"key": "DATA", "label": "Data folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
+      ],
+      "compose": [
+        "services:",
+        "  kmdashboard:",
+        "    image: ghcr.io/lapi17/kmdashboard:latest",
+        "    container_name: {{NAME}}",
+        "    restart: unless-stopped",
+        "    user: '{{PUID}}:{{PGID}}'",
+        "    ports:",
+        "      - '{{PORT}}:8080'",
+        "      - '{{ADMIN_PORT}}:8081'",
+        "    environment:",
+        "      - 'KMD_ADMIN_PASSWORD={{PASSWORD}}'",
+        "      - 'KMD_LINKS={{LINKS}}'",
+        "    volumes:",
+        "      - '{{DATA}}:/data'",
+        "    read_only: true",
+        "    cap_drop: [ALL]",
+        "    security_opt:",
+        "      - no-new-privileges:true"
+      ]
+    },
+    {
       "id": "homepage", "title": "Homepage", "icon": "homepage", "category": "dev",
       "description": "Customizable home screen widgets and service integrations (with YAML configuration) – for advanced users.",
       "web": {"port_field": "PORT"},
