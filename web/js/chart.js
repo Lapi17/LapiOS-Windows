@@ -1,4 +1,4 @@
-/* LapiOS – lightweight, dependency-free canvas (tile) */
+/* KanOS – lightweight, dependency-free canvas (tile) */
 'use strict';
 
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }

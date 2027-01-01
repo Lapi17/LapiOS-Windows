@@ -1,7 +1,7 @@
 """MergeFS (mergerfs): Combines multiple disks as a single shared folder, without formatting. Files remain on their
 original disks (each disk remains readable individually); the merged folder shows the contents of the disks
 together, and new files are written to one of the disks according to the chosen rules. If a disk fails, only the
-files on it are lost. Each merge is a "lapios-pool-<name>" systemd service: it waits for the disks to be ready
+files on it are lost. Each merge is a "kanos-pool-<name>" systemd service: it waits for the disks to be ready
 upon startup (without mergerfs writing to empty mount folders – the root disk –), and starts before Docker, so
 that applications can already see the ready folder."""
 import os
@@ -16,7 +16,7 @@ import storage
 
 router = APIRouter()
 
-UNIT_PREFIX = "lapios-pool-"
+UNIT_PREFIX = "kanos-pool-"
 UNIT_DIR = "/etc/systemd/system"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,30}$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,200}$")  # The : is a mergerfs mount point, spaces are prohibited due to systemd
@@ -120,14 +120,14 @@ def validate(name, mountpoint, branches, policy, minfree, pools, mounts=None):
 def unit_text(name, p, mounts):
     """Describes the service. mounts: mount points under branches (expects these on startup)."""
     opts = ("cache.files=off,dropcacheonclose=true,category.create=%s,minfreespace=%dG,moveonenospc=true,"
-            "allow_other,fsname=lapios-%s" % (p["policy"], p["minfree"], name))
+            "allow_other,fsname=kanos-%s" % (p["policy"], p["minfree"], name))
     fm = core.which("fusermount3") or core.which("fusermount") or "/bin/fusermount"
     # the systemd would replace the $ symbol itself, therefore $$ (the shell receives the $ symbol this way)
     wait = ("/bin/sh -c 'for m in %s; do i=0; until mountpoint -q \"$$m\"; do i=$$((i+1)); "
             "if [ $i -gt %d ]; then echo \"The disk is not mounted: $m\"; exit 1; fi; sleep 2; done; done"
             % (" ".join(mounts), WAIT_SECONDS // 2))
     return """[Unit]
-Description=LapiOS drive pool: {name}
+Description=KanOS drive pool: {name}
 After=local-fs.target
 Before=docker.service
 RequiresMountsFor={mounts}

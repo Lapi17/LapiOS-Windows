@@ -1,4 +1,4 @@
-/* LapiOS – Applications: installed apps, app store, custom installation */
+/* KanOS – Applications: installed apps, app store, custom installation */
 'use strict';
 
 const CUSTOM_TEMPLATE = `services:
@@ -68,7 +68,7 @@ Pages.apps = {
         const card = h(`<div class="card stack-card">
           <div class="row">${appIcon(s.icon || (s.app_id) || s.name, s.title)}
             <div class="grow" style="min-width:0"><b class="ellipsis" style="display:block;font-size:15px">${esc(s.title)}</b>
-              <div class="row" style="gap:6px;margin-top:3px">${STATE_BADGE[s.state]}${s.managed ? '' : '<span class="badge" title="Not created in LapiOS">external</span>'}</div></div>
+              <div class="row" style="gap:6px;margin-top:3px">${STATE_BADGE[s.state]}${s.managed ? '' : '<span class="badge" title="Not created in KanOS">external</span>'}</div></div>
             <button class="btn ghost icon sm" data-menu title="Operations">${icon('dots', 'sm')}</button></div>
           <div class="ctrs small">${s.containers.map(c => `<div class="row" style="gap:8px"><span class="dot ${c.state === 'running' ? 'ok' : 'err'}"></span>
             <span class="ellipsis grow">${esc(c.name)}</span><span class="muted tiny ellipsis" style="max-width:45%">${esc(c.image)}</span></div>`).join('') || '<span class="muted">Container is stopped</span>'}</div>
@@ -283,7 +283,7 @@ Pages.apps = {
         <div class="field"><label>Web port (for the home screen tile)</label><input class="input" id="c-port" type="number" placeholder="8088"></div>
         <div class="field"><label>Icon (optional)</label><input class="input" id="c-icon" placeholder="pl. nginx or image URL"></div>
         <button class="btn primary" id="c-go" style="width:100%">${icon('rocket', 'sm')} Install and start</button>
-        <div class="tiny muted mt">The file will be placed in the LapiOS data folder, and <span class="mono">docker compose up -d</span> Starts with a command. Any Docker Hub or GHCR image can be used.</div>
+        <div class="tiny muted mt">The file will be placed in the KanOS data folder, and <span class="mono">docker compose up -d</span> Starts with a command. Any Docker Hub or GHCR image can be used.</div>
       </div></div></div>`;
     $('#c-yaml', body).value = CUSTOM_TEMPLATE;
     const apply = spec => {

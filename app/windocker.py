@@ -1,13 +1,13 @@
 """Docker Desktop on Windows, found on every kind of installation.
 
-LapiOS runs as SYSTEM, Docker Desktop belongs to a signed-in user. Newer Docker Desktop versions are installed per user
+KanOS runs as SYSTEM, Docker Desktop belongs to a signed-in user. Newer Docker Desktop versions are installed per user
 (%LOCALAPPDATA%\\Programs\\DockerDesktop) and put docker.exe only on the PATH of that user, so SYSTEM finds neither the
 docker command nor its compose plugin. This module looks for the installation (all users, one user, custom folder), and
-makes the command line tools available to LapiOS:
+makes the command line tools available to KanOS:
 
 - tools in Program Files (only administrators can change them) are used where they are;
 - tools in a user's profile are never run as SYSTEM directly, because that user could replace them: they are copied into
-  the protected LapiOS data folder, and the copy is used only if it carries a valid signature of Docker Inc.
+  the protected KanOS data folder, and the copy is used only if it carries a valid signature of Docker Inc.
 """
 import hashlib
 import json
@@ -24,11 +24,11 @@ TOOLS = ("docker.exe", "docker-compose.exe", "docker-buildx.exe")
 CLI_ROOT = os.path.join(core.DATA_DIR, "docker-cli")
 PIPES = ("dockerDesktopLinuxEngine", "docker_engine")
 SIGNER_RE = re.compile(r'(^|,\s*)O="?Docker,? Inc\.?"?\s*(,|$)', re.I)
-RECHECK = 60  # seconds between two looks at the installation (it may be installed or updated while LapiOS runs)
+RECHECK = 60  # seconds between two looks at the installation (it may be installed or updated while KanOS runs)
 
 _lock = threading.Lock()
 _state = {"t": 0.0, "bin": None, "key": None, "error": ""}
-_own_host = None   # the DOCKER_HOST value set by LapiOS (one set by the administrator is never replaced)
+_own_host = None   # the DOCKER_HOST value set by KanOS (one set by the administrator is never replaced)
 _granted = set()
 
 
@@ -116,9 +116,9 @@ def _tool_paths(folder):
 
 def signed_by_docker(paths):
     """Valid Authenticode signature of Docker Inc. on every file."""
-    script = ("$ErrorActionPreference='Stop'; foreach ($p in ($env:LAPIOS_CHECK -split '\\|')) { "
+    script = ("$ErrorActionPreference='Stop'; foreach ($p in ($env:KANOS_CHECK -split '\\|')) { "
               "$s = Get-AuthenticodeSignature -LiteralPath $p; '{0}|{1}' -f [int]$s.Status, $s.SignerCertificate.Subject }")
-    env = {"LAPIOS_CHECK": "|".join(paths), "PSModulePath": os.path.join(os.path.dirname(_powershell()), "Modules")}
+    env = {"KANOS_CHECK": "|".join(paths), "PSModulePath": os.path.join(os.path.dirname(_powershell()), "Modules")}
     code, out, _err = core.run([_powershell(), "-NoProfile", "-NonInteractive", "-Command", script], timeout=120, env=env)
     lines = [l.strip() for l in out.splitlines() if l.strip()]
     return code == 0 and len(lines) == len(paths) and all(
@@ -152,8 +152,8 @@ def _protected_copy(tools):
 
 
 def _write_config(plugin_dirs):
-    """Docker CLI settings of LapiOS: the compose and buildx plugins are named explicitly (SYSTEM has no user profile).
-    Registry sign-ins made with "docker login" in the LapiOS terminal are kept."""
+    """Docker CLI settings of KanOS: the compose and buildx plugins are named explicitly (SYSTEM has no user profile).
+    Registry sign-ins made with "docker login" in the KanOS terminal are kept."""
     d = os.path.join(CLI_ROOT, "config")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, "config.json")
@@ -197,7 +197,7 @@ def _set_host():
 
 
 def ensure(force=False):
-    """Makes the docker command available to LapiOS; cheap when nothing changed. Returns whether it is available."""
+    """Makes the docker command available to KanOS; cheap when nothing changed. Returns whether it is available."""
     if not core.IS_WINDOWS:
         return core.which("docker") is not None
     with _lock:

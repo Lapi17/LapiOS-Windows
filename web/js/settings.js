@@ -1,4 +1,4 @@
-/* LapiOS – Settings: Accounts & Security (2FA), Users, Appearance, Notifications, Automation */
+/* KanOS – Settings: Accounts & Security (2FA), Users, Appearance, Notifications, Automation */
 'use strict';
 
 const ACCENTS = ['#7c5cff', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#a855f7'];
@@ -38,7 +38,7 @@ Pages.settings = {
         <div class="row"><div class="field grow"><label>New password</label><input class="input" type="password" id="ac-new" autocomplete="new-password" placeholder="min. 8 karakter"></div>
           <div class="field grow"><label>Repeat new password</label><input class="input" type="password" id="ac-new2" autocomplete="new-password"></div></div>
         <button class="btn primary" id="ac-save">${icon('check', 'sm')} Save</button>
-        <div class="tiny muted mt">Password change will be invalidated on other devices. Forgotten password: on the server <span class="mono">${isWindows() ? 'lapios' : 'sudo lapios'} reset-password</span></div></div></div>
+        <div class="tiny muted mt">Password change will be invalidated on other devices. Forgotten password: on the server <span class="mono">${isWindows() ? 'kanos' : 'sudo kanos'} reset-password</span></div></div></div>
       <div class="card"><div class="card-h"><h3>${icon('shield')} Two-Factor Authentication (2FA)</h3>
         <span class="badge ${me.totp ? 'ok' : 'warn'}" style="margin-left:auto">${me.totp ? 'On' : 'Off'}</span></div><div class="card-b" id="tf-box"></div></div>
     </div>
@@ -89,7 +89,7 @@ Pages.settings = {
       box.innerHTML = `<p class="small" style="margin-top:0">To log in, in addition to your password, you also need the 6-digit code from the phone authentication app.</p>
         <div class="field"><label>To shut down, enter your password</label><input class="input" type="password" id="tf-pw" autocomplete="current-password"></div>
         <button class="btn danger" id="tf-off">Two-factor authentication disabled</button>
-        <div class="tiny muted mt">In case of lost phone, on the server: <span class="mono">${isWindows() ? 'lapios' : 'sudo lapios'} disable-2fa ${esc(me.username)}</span></div>`;
+        <div class="tiny muted mt">In case of lost phone, on the server: <span class="mono">${isWindows() ? 'kanos' : 'sudo kanos'} disable-2fa ${esc(me.username)}</span></div>`;
       $('#tf-off', box).onclick = async () => {
         try { await POST('/api/auth/totp/disable', { password: $('#tf-pw', box).value }); toast('Two-factor authentication is disabled.', 'warn'); Router.reload(); } catch (e) { toastErr(e); }
       };
@@ -185,7 +185,7 @@ Pages.settings = {
           ${ACCENTS.map(c => `<button class="btn icon" data-c="${c}" style="background:${c};border-color:${c === s.accent ? '#fff' : 'transparent'};border-width:2px" title="${c}"></button>`).join('')}
           <input type="color" id="ap-custom" value="${esc(s.accent)}" style="width:40px;height:34px;border:0;background:none;cursor:pointer" title="Custom color"></div></div>
         <div class="field" style="max-width:280px"><label>Language</label><select class="input" id="ap-lang" data-notr><option value="en">English</option><option value="hu">Magyar</option></select></div>
-        <div class="field"><label>Name in the top left corner</label><div class="row"><input class="input" id="br-name" maxlength="30" placeholder="LapiOS" value="${esc(s.brand_name || '')}"><button class="btn" id="br-save">Save</button></div></div>
+        <div class="field"><label>Name in the top left corner</label><div class="row"><input class="input" id="br-name" maxlength="30" placeholder="KanOS" value="${esc(s.brand_name || '')}"><button class="btn" id="br-save">Save</button></div></div>
         <div class="field"><label>Logo</label><div class="row wrap"><div class="logo-mark" id="br-prev">${App.brandLogo(s)}</div>
           <button class="btn sm" id="br-up">${icon('upload', 'sm')} Upload logo…</button><button class="btn ghost sm" id="br-reset" ${s.brand_logo ? '' : 'hidden'}>${icon('undo', 'sm')} Default logo</button></div>
           <div class="hint">PNG, JPEG, WebP or GIF, max. 1 MB; a square image looks best.</div><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden id="br-file"></div>
@@ -354,10 +354,10 @@ Pages.settings = {
     const info = State.info || {};
     body.innerHTML = `<div class="card" style="max-width:820px"><div class="card-b">
       <div class="row mb"><div class="logo-mark" style="width:54px;height:54px;border-radius:15px">${LOGO_SVG}</div>
-        <div><h2 style="margin:0">LapiOS ${esc(info.version || '')}</h2><div class="muted small">${isWindows() ? 'Dark theme interface for home servers – Windows edition' : 'Dark theme interface for home Linux servers'}</div></div></div>
-      <dl class="kv small"><dt>Machine</dt><dd>${esc(info.hostname || '')} · ${esc(info.os || '')}</dd><dt>Data location</dt><dd class="mono">${isWindows() ? 'C:\\ProgramData\\LapiOS' : '/var/lib/lapios'}</dd>
-      <dt>Program location</dt><dd class="mono">${isWindows() ? 'C:\\Program Files\\LapiOS' : '/opt/lapios'}</dd><dt>Log</dt><dd class="mono">${isWindows() ? 'lapios logs' : 'sudo lapios logs -f'}</dd></dl>
+        <div><h2 style="margin:0">KanOS ${esc(info.version || '')}</h2><div class="muted small">${isWindows() ? 'Dark theme interface for home servers – Windows edition' : 'Dark theme interface for home Linux servers'}</div></div></div>
+      <dl class="kv small"><dt>Machine</dt><dd>${esc(info.hostname || '')} · ${esc(info.os || '')}</dd><dt>Data location</dt><dd class="mono">${isWindows() ? 'C:\\ProgramData\\KanOS' : '/var/lib/kanos'}</dd>
+      <dt>Program location</dt><dd class="mono">${isWindows() ? 'C:\\Program Files\\KanOS' : '/opt/kanos'}</dd><dt>Log</dt><dd class="mono">${isWindows() ? 'kanos logs' : 'sudo kanos logs -f'}</dd></dl>
       <h2 class="section">${icon('terminal', 'sm')} Hasznos parancsok a szerveren</h2>
-      <pre class="pre">${isWindows() ? 'lapios status # status and address (administrator PowerShell)' : 'sudo lapios status # status and address'}</pre></div></div>`;
+      <pre class="pre">${isWindows() ? 'kanos status # status and address (administrator PowerShell)' : 'sudo kanos status # status and address'}</pre></div></div>`;
   },
 };

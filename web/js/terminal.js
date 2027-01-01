@@ -1,4 +1,4 @@
-/* LapiOS – Web interface (multiple tabs, sessions persist across tab switching) */
+/* KanOS – Web interface (multiple tabs, sessions persist across tab switching) */
 'use strict';
 
 const Term = {

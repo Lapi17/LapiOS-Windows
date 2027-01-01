@@ -1,4 +1,4 @@
-/* LapiOS – Backups */
+/* KanOS – Backups */
 'use strict';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -8,7 +8,7 @@ Pages.backups = {
   icon: 'save',
   render(el, params, ctx) {
     el.innerHTML = `<div class="row between wrap mb"><div class="muted small" style="max-width:720px">
-      Scheduled, compressed (tar.gz) backups of application data and LapiOS settings. Tip: the destination folder should be
+      Scheduled, compressed (tar.gz) backups of application data and KanOS settings. Tip: the destination folder should be
       <b>other disk</b> (e.g., USB drive or network drive) to ensure data preservation in case of disk failure.</div>
       <button class="btn primary" id="bk-new">${icon('plus', 'sm')} New backup</button></div><div id="bk-list"></div>`;
     const list = $('#bk-list', el);
@@ -34,7 +34,7 @@ Pages.backups = {
           <button class="btn ghost sm icon" data-del title="Delete">${icon('trash', 'sm')}</button></div></div>
           <div class="card-b"><dl class="kv small">
             <dt>Schedule</dt><dd>${sched}${b.next ? ` · next: ${fmt.date(b.next)}` : ''}</dd>
-            <dt>Saved folders</dt><dd class="mono">${b.sources.map(esc).join('<br>') || '–'}${b.include_lapios ? '<br><span class="muted">+ LapiOS settings and application configurations</span>' : ''}</dd>
+            <dt>Saved folders</dt><dd class="mono">${b.sources.map(esc).join('<br>') || '–'}${b.include_kanos ? '<br><span class="muted">+ KanOS settings and application configurations</span>' : ''}</dd>
             <dt>Target directory</dt><dd class="mono"><a href="#/files?${qs({ path: b.dest })}">${esc(b.dest)}</a></dd>
             <dt>Retention</dt><dd>last ${b.keep} backup${b.stop_apps ? ' Applications stop during backup' : ''}</dd>
             <dt>Last run</dt><dd>${b.last_run ? fmt.date(b.last_run) : '–'}${b.last_size ? ` · ${fmt.bytes(b.last_size)}` : ''}${b.last_status === 'error' ? `<div class="err-t tiny">${esc(b.last_error || '')}</div>` : ''}</dd>
@@ -71,12 +71,12 @@ Pages.backups = {
 
   async edit(b, after) {
     const root = (State.settings && State.settings.data_root) || '/DATA';
-    const v = b || { name: 'Applications', sources: [`${root}/AppData`], dest: `${root}/Backups`, schedule: 'daily', time: '03:00', weekday: 6, keep: 7, stop_apps: false, include_lapios: true };
+    const v = b || { name: 'Applications', sources: [`${root}/AppData`], dest: `${root}/Backups`, schedule: 'daily', time: '03:00', weekday: 6, keep: 7, stop_apps: false, include_kanos: true };
     const body = h(`<div>
       <div class="field"><label>Name</label><input class="input" data-name></div>
       <div class="field"><label>Backing up folders (one at a time)</label><textarea class="input mono" rows="4" data-src></textarea>
         <div class="row"><button class="btn sm ghost" data-addsrc type="button">${icon('folderPlus', 'sm')} Add folder</button></div></div>
-      <label class="check mb"><input type="checkbox" data-lapi> LapiOS settings and installed applications compose files backup</label>
+      <label class="check mb"><input type="checkbox" data-kanos> KanOS settings and installed applications compose files backup</label>
       <div class="field"><label>Target folder (archives will be stored here)</label><div class="row"><input class="input mono" data-dest><button class="btn" data-pick type="button">${icon('folder', 'sm')}</button></div></div>
       <div class="row wrap">
         <div class="field grow"><label>Schedule</label><select class="input" data-sched><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="manual">Manual only</option></select></div>
@@ -87,7 +87,7 @@ Pages.backups = {
       <label class="check"><input type="checkbox" data-stop> Stop applications for backup (recommended for consistent database backup)</label></div>`);
     $('[data-name]', body).value = v.name;
     $('[data-src]', body).value = v.sources.join('\n');
-    $('[data-lapi]', body).checked = v.include_lapios;
+    $('[data-kanos]', body).checked = v.include_kanos;
     $('[data-dest]', body).value = v.dest;
     $('[data-sched]', body).value = v.schedule;
     $('[data-time]', body).value = v.time;
@@ -104,7 +104,7 @@ Pages.backups = {
     $('[data-pick]', body).onclick = async () => { const p = await pickFolder($('[data-dest]', body).value || root); if (p) $('[data-dest]', body).value = p; };
     const data = () => ({
       name: $('[data-name]', body).value.trim(), sources: $('[data-src]', body).value.split('\n').map(s => s.trim()).filter(Boolean),
-      include_lapios: $('[data-lapi]', body).checked, dest: $('[data-dest]', body).value.trim(), schedule: $('[data-sched]', body).value,
+      include_kanos: $('[data-kanos]', body).checked, dest: $('[data-dest]', body).value.trim(), schedule: $('[data-sched]', body).value,
       time: $('[data-time]', body).value || '03:00', weekday: +$('[data-wd]', body).value, keep: +$('[data-keep]', body).value || 7, stop_apps: $('[data-stop]', body).checked,
     });
     const res = await Modal.open({

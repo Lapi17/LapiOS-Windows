@@ -1,4 +1,4 @@
-/* LapiOS – Docker management */
+/* KanOS – Docker management */
 'use strict';
 
 const CT_STATE = { running: 'ok', paused: 'warn', restarting: 'warn', created: '', exited: 'err', dead: 'err' };
@@ -14,7 +14,7 @@ Pages.docker = {
     if (!ctx.alive) return;
     if (!s.installed && isWindows()) {
       el.innerHTML = `<div class="card"><div class="empty">${icon('box')}<h4>Docker is not installed</h4>
-        <p>${esc(s.error || 'The app store and the containers need Docker Desktop. Install it on the computer running LapiOS, start it once, then come back here.')}</p>
+        <p>${esc(s.error || 'The app store and the containers need Docker Desktop. Install it on the computer running KanOS, start it once, then come back here.')}</p>
         <div class="row" style="justify-content:center"><a class="btn primary" href="https://www.docker.com/products/docker-desktop/" target="_blank" rel="noopener">${icon('download', 'sm')} Docker Desktop</a>
         <button class="btn" id="dk-again">${icon('refresh', 'sm')} Check again</button></div></div></div>`;
       $('#dk-again', el).onclick = () => Router.reload();
@@ -363,7 +363,7 @@ const ContainerSettings = {
     const nets = Array.from(new Set([s.network, 'bridge', 'host', ...s.networks.filter(n => n !== 'none')]));
     const src = s.source.type === 'compose'
       ? `Compose app (${esc(s.source.project)}/${esc(s.source.service)}) – changes are saved to <span class="mono">${esc(s.source.files[0])}</span>, a backup is made first.`
-      : 'Standalone container – on save, LapiOS recreates the container (volumes and data remain).';
+      : 'Standalone container – on save, KanOS recreates the container (volumes and data remain).';
     const body = h(`<div class="cset">
       <div class="row wrap" style="align-items:flex-start">
         <div class="field grow" style="min-width:220px"><label>Docker image *</label><input class="input mono" data-f="image"></div>

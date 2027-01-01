@@ -1,4 +1,4 @@
-/* LapiOS – File Manager */
+/* KanOS – File Manager */
 'use strict';
 
 const FileTypes = {

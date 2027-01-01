@@ -15,7 +15,7 @@ router = APIRouter()
 NO_MOUNT_FS = {"swap", "LVM2_member", "linux_raid_member", "crypto_LUKS", "zfs_member", "bcache", ""}
 NO_UNIX_PERM_FS = {"vfat", "exfat", "ntfs", "ntfs3", "fuseblk"}
 FSTAB = "/etc/fstab"
-FSTAB_TAG = "# lapios"
+FSTAB_TAG = "# kanos"
 
 
 def _bool(v):
@@ -177,7 +177,7 @@ def _fstab_lines():
 
 
 def _fstab_write(lines):
-    shutil.copy2(FSTAB, FSTAB + ".lapios.bak")
+    shutil.copy2(FSTAB, FSTAB + ".kanos.bak")
     tmp = FSTAB + ".hp-tmp"
     with open(tmp, "w") as f:
         f.write("\n".join(lines).rstrip("\n") + "\n")
@@ -272,7 +272,7 @@ def psutil_cache_reset():
 
 # Network drives (SMB / NFS)
 
-CRED_DIR = "/etc/lapios"
+CRED_DIR = "/etc/kanos"
 NET_HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]]{1,253}$")
 SMB_SHARE_RE = re.compile(r"^[A-Za-z0-9 _.$-][A-Za-z0-9 _.$/-]{0,120}$")
 NFS_PATH_RE = re.compile(r"^/[A-Za-z0-9 _./-]{0,200}$")
@@ -494,7 +494,7 @@ def format_disk(data: dict = Body(...)):
 
 # ----------------------------------------------------------------- Samba
 
-SAMBA_INCLUDE = "/etc/samba/lapios.conf"
+SAMBA_INCLUDE = "/etc/samba/kanos.conf"
 SMB_CONF = "/etc/samba/smb.conf"
 SHARE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,30}$")
 
@@ -524,12 +524,12 @@ def _owner_name(path):
 def _write_samba():
     if not os.path.isdir(os.path.dirname(SAMBA_INCLUDE)):
         return
-    blocks =["# LapiOS generates this file - manual modifications will be overwritten."]
+    blocks =["# KanOS generates this file - manual modifications will be overwritten."]
     for s in _shares():
         owner = _owner_name(s["path"])
         blocks.append("[%s]\n   path = %s\n   comment = %s\n   browseable = yes\n   read only = %s\n"
                       "   guest ok = %s\n%s   create mask = 0664\n   directory mask = 0775\n"
-                      % (s["name"], s["path"], s.get("comment") or "LapiOS share",
+                      % (s["name"], s["path"], s.get("comment") or "KanOS share",
                          "yes" if s.get("readonly") else "no", "yes" if s.get("guest") else "no",
                          "   force user = %s\n" % owner if owner else ""))
     with open(SAMBA_INCLUDE, "w") as f:
@@ -540,7 +540,7 @@ def _write_samba():
     except OSError:
         conf = "[global]\n   workgroup = WORKGROUP\n   server string = %h\n   map to guest = bad user\n"
     if SAMBA_INCLUDE not in conf:
-        conf = conf.rstrip("\n") + "\n\n# LapiOS shares\ninclude = %s\n" % SAMBA_INCLUDE
+        conf = conf.rstrip("\n") + "\n\n# KanOS shares\ninclude = %s\n" % SAMBA_INCLUDE
         with open(SMB_CONF, "w") as f:
             f.write(conf)
     core.run(["systemctl", "reload-or-restart", _smb_service()], timeout=60)

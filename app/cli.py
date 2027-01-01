@@ -1,22 +1,22 @@
-"""LapiOS command-line tool: sudo lapios <command> (Windows: lapios <command> as administrator)"""
+"""KanOS command-line tool: sudo kanos <command> (Windows: kanos <command> as administrator)"""
 import getpass
 import os
 import re
 import subprocess
 import sys
 
-SERVICE = "lapios"
+SERVICE = "kanos"
 UNIT = "/etc/systemd/system/%s.service" % SERVICE
 APP = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.dirname(APP)
 WINDOWS = os.name == "nt"
-TASK = "LapiOS"  # Windows: scheduled task that runs LapiOS as SYSTEM at start-up
-SERVICE_JSON = os.path.join(BASE, "lapios-service.json")
+TASK = "KanOS"  # Windows: scheduled task that runs KanOS as SYSTEM at start-up
+SERVICE_JSON = os.path.join(BASE, "kanos-service.json")
 SUDO = "" if WINDOWS else "sudo "
 
-HELP = """LapiOS command-line tool
+HELP = """KanOS command-line tool
 
-Usage:  %(sudo)slapios <command>%(win)s
+Usage:  %(sudo)skanos <command>%(win)s
 
   status              status and access URL
   logs [-f]           log (-f follows it live)
@@ -27,7 +27,7 @@ Usage:  %(sudo)slapios <command>%(win)s
   port NUMBER         change the web interface port
   selftest            run the full self-test (on an isolated instance)
   version             show the version
-  uninstall           remove LapiOS
+  uninstall           remove KanOS
 """ % {"sudo": SUDO, "win": "   (in an administrator PowerShell / command prompt)" if WINDOWS else ""}
 
 
@@ -58,9 +58,9 @@ def need_root():
     if WINDOWS:
         import ctypes
         if not ctypes.windll.shell32.IsUserAnAdmin():
-            sys.exit("Run in an administrator PowerShell / command prompt: lapios " + " ".join(sys.argv[1:]))
+            sys.exit("Run in an administrator PowerShell / command prompt: kanos " + " ".join(sys.argv[1:]))
     elif os.geteuid() != 0:
-        sys.exit("Run as root: sudo lapios " + " ".join(sys.argv[1:]))
+        sys.exit("Run as root: sudo kanos " + " ".join(sys.argv[1:]))
 
 
 def _win_task(action):
@@ -88,8 +88,8 @@ def systemctl(*args):
 
 
 def load_core():
-    default_data = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "LapiOS") if WINDOWS else "/var/lib/%s" % SERVICE
-    os.environ.setdefault("LAPIOS_DATA", unit_env("LAPIOS_DATA", default_data))
+    default_data = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "KanOS") if WINDOWS else "/var/lib/%s" % SERVICE
+    os.environ.setdefault("KANOS_DATA", unit_env("KANOS_DATA", default_data))
     sys.path.insert(0, APP)
     import core
     return core
@@ -110,7 +110,7 @@ def ask_password():
 def with_service_stopped(fn):
     """The configuration can only be modified while the service is stopped (otherwise it will overwrite the
     memory)."""
-    was_active = (_win_task("is-active") if WINDOWS else subprocess.call(["systemctl", "is-active", "--quiet", "lapios"])) == 0
+    was_active = (_win_task("is-active") if WINDOWS else subprocess.call(["systemctl", "is-active", "--quiet", "kanos"])) == 0
     if was_active:
         systemctl("stop", SERVICE)
     try:
@@ -146,7 +146,7 @@ def cmd_reset_password(args):
 def cmd_disable_2fa(args):
     need_root()
     if not args:
-        sys.exit("Use: %slapios disable-2fa USERNAME" % SUDO)
+        sys.exit("Use: %skanos disable-2fa USERNAME" % SUDO)
 
     def go():
         c = load_core()
@@ -183,38 +183,38 @@ def cmd_create_admin(args):
 def cmd_port(args):
     need_root()
     if not args or not args[0].isdigit() or not 1 <= int(args[0]) <= 65535:
-        sys.exit("Use: %slapios port 8080" % SUDO)
+        sys.exit("Use: %skanos port 8080" % SUDO)
     if WINDOWS:
         import json
         conf = _win_conf()
-        old = str(conf.get("LAPIOS_PORT", "80"))
-        conf["LAPIOS_PORT"] = int(args[0])
+        old = str(conf.get("KANOS_PORT", "80"))
+        conf["KANOS_PORT"] = int(args[0])
         with open(SERVICE_JSON, "w", encoding="utf-8") as f:
             json.dump(conf, f, indent=1)
-        subprocess.call(["netsh", "advfirewall", "firewall", "delete", "rule", "name=LapiOS"], stdout=subprocess.DEVNULL)
-        subprocess.call(["netsh", "advfirewall", "firewall", "add", "rule", "name=LapiOS", "dir=in", "action=allow",
+        subprocess.call(["netsh", "advfirewall", "firewall", "delete", "rule", "name=KanOS"], stdout=subprocess.DEVNULL)
+        subprocess.call(["netsh", "advfirewall", "firewall", "add", "rule", "name=KanOS", "dir=in", "action=allow",
                          "protocol=TCP", "localport=%s" % args[0], "profile=private,domain"], stdout=subprocess.DEVNULL)
         _win_task("restart")
-        print("The LapiOS is now accessible on port %s (was: %s)." % (args[0], old))
+        print("The KanOS is now accessible on port %s (was: %s)." % (args[0], old))
         return
     with open(UNIT) as f:
         text = f.read()
-    text = re.sub(r"Environment=LAPIOS_PORT=\d+", "Environment=LAPIOS_PORT=%s" % args[0], text)
+    text = re.sub(r"Environment=KANOS_PORT=\d+", "Environment=KANOS_PORT=%s" % args[0], text)
     with open(UNIT, "w") as f:
         f.write(text)
     systemctl("daemon-reload")
     systemctl("restart", SERVICE)
     if subprocess.call(["sh", "-c", "command -v ufw >/dev/null && ufw status | grep -q 'Status: active'"]) == 0:
         subprocess.call(["ufw", "allow", "%s/tcp" % args[0]])
-    print("The LapiOS is now accessible on port %s." % args[0])
+    print("The KanOS is now accessible on port %s." % args[0])
 
 
 def cmd_status(_args):
     if WINDOWS:
-        print("LapiOS task: %s" % ("running" if _win_task("is-active") == 0 else "not running"))
+        print("KanOS task: %s" % ("running" if _win_task("is-active") == 0 else "not running"))
     else:
         systemctl("--no-pager", "status", SERVICE)
-    port = unit_env("LAPIOS_PORT", "80")
+    port = unit_env("KANOS_PORT", "80")
     try:
         if WINDOWS:
             import socket
@@ -238,7 +238,7 @@ def main():
     if cmd == "status":
         cmd_status(rest)
     elif cmd == "logs" and WINDOWS:
-        log = os.path.join(load_core().DATA_DIR, "lapios.log")
+        log = os.path.join(load_core().DATA_DIR, "kanos.log")
         try:
             with open(log, encoding="utf-8", errors="replace") as f:
                 print("".join(f.readlines()[-200:]), end="")

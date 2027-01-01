@@ -1,4 +1,4 @@
-"""Network devices: switch other machines on (Wake-on-LAN) and off (SSH with LapiOS's own key), with live state.
+"""Network devices: switch other machines on (Wake-on-LAN) and off (SSH with KanOS's own key), with live state.
 
 A device is "on" when it answers on the network (a TCP connection is accepted or refused on a common port, or it
 answers ping). Waking is only allowed while it is off, shutting down only while it is on - the server checks this
@@ -278,7 +278,7 @@ def ensure_key():
     for f in (KEY, KEY + ".pub"):
         if os.path.exists(f):
             os.remove(f)
-    code, _o, err = core.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "lapios@" + socket.gethostname(), "-f", KEY], timeout=30)
+    code, _o, err = core.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kanos@" + socket.gethostname(), "-f", KEY], timeout=30)
     if code != 0:
         core.fail("Could not create the SSH key: %s" % err.strip()[:300])
     os.chmod(KEY, 0o600)
@@ -307,7 +307,7 @@ def _ssh_error(err):
     if "remote host identification has changed" in low or "host key verification failed" in low:
         return "The device's SSH host key has changed. If you reinstalled it, use \"Forget host key\", then try again."
     if "permission denied" in low:
-        return "The device did not accept the LapiOS SSH key – add the public key on the device (see the device settings)."
+        return "The device did not accept the KanOS SSH key – add the public key on the device (see the device settings)."
     if "a password is required" in low or "a terminal is required" in low:
         return "The user may not shut down the device without a password – allow it with the sudoers line shown in the device settings."
     if "connection refused" in low:
@@ -438,8 +438,8 @@ def test_device(did: str):
     st = _probe(d)
     if not st["online"]:
         core.fail("The device is off – switch it on to test the connection.", 409)
-    code, out, err = _ssh(d, st["ip"], "echo lapios-ok")
-    if code != 0 or "lapios-ok" not in out:
+    code, out, err = _ssh(d, st["ip"], "echo kanos-ok")
+    if code != 0 or "kanos-ok" not in out:
         core.fail(_ssh_error(err))
     return {"ok": True}
 

@@ -361,7 +361,7 @@ class PingMonitor(threading.Thread):
         try:
             cls._seq = (cls._seq + 1) & 0xFFFF
             ident = os.getpid() & 0xFFFF
-            payload = b"lapios-ping-" + struct.pack("!d", time.time())
+            payload = b"kanos-ping-" + struct.pack("!d", time.time())
             header = struct.pack("!BBHHH", 8, 0, 0, ident, cls._seq)
             header = struct.pack("!BBHHH", 8, 0, cls._checksum(header + payload), ident, cls._seq)
             t0 = time.perf_counter()

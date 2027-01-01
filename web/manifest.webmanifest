@@ -1,6 +1,6 @@
 {
-  "name": "LapiOS",
-  "short_name": "LapiOS",
+  "name": "KanOS",
+  "short_name": "KanOS",
   "description": "Self-hosted home server dashboard",
   "start_url": "/",
   "display": "standalone",

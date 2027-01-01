@@ -1,6 +1,6 @@
-"""LapiOS self-test. It starts an isolated, temporary LapiOS instance (with a separate data folder, only on
+"""KanOS self-test. It starts an isolated, temporary KanOS instance (with a separate data folder, only on
 127.0.0.1, on a random port) and tests the API, then shuts it down and clears everything. It does not touch the
-real settings and files. Run: sudo lapios selftest (or: python3 tests/selftest.py)"""
+real settings and files. Run: sudo kanos selftest (or: python3 tests/selftest.py)"""
 import base64
 import http.cookiejar
 import io
@@ -93,7 +93,7 @@ def unit_tests(tmp):
         check("Sensitive host folders for containers (Windows)", lambda: all(dock.sensitive_host_path(x) for x in
               ("C:/", "D:/", "C:/Windows", "C:/Windows/System32", "C:/Program Files/x", "C:/Users", "C:/Users/bob",
                "C:/Users/bob/AppData/Roaming", "C:/Users/bob/.ssh", "C:/ProgramData", "//./pipe/docker_engine"))
-              and not any(dock.sensitive_host_path(x) for x in ("C:/LapiOS-Data", "C:/LapiOS-Data/AppData/x",
+              and not any(dock.sensitive_host_path(x) for x in ("C:/KanOS-Data", "C:/KanOS-Data/AppData/x",
                                                                "C:/Users/bob/Videos", "D:/Media")))
         import files
         check("Windows system and secret folders", lambda: files.is_system_path("C:\\Windows\\System32")
@@ -162,7 +162,7 @@ def unit_tests(tmp):
         check("Samba never forces root", lambda: storage._owner_name("/") is None)
     import ghupdate
     check("GitHub update: versions, package names", lambda: ghupdate._ver("v1.10.0") > ghupdate._ver("1.9.9")
-          and ghupdate._ver("x") is None and ghupdate.asset_name("1.4.0") in ("LapiOS-Windows-1.4.0.zip", "lapios-installer-1.4.0.sh"))
+          and ghupdate._ver("x") is None and ghupdate.asset_name("1.4.0") in ("KanOS-Windows-1.4.0.zip", "kanos-installer-1.4.0.sh"))
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from cryptography.hazmat.primitives import serialization as _ser
@@ -214,16 +214,68 @@ def unit_tests(tmp):
                 for n in names:
                     zf.writestr(n, b"x")
             return buf.getvalue()
-        ok_pkg = ghupdate._extract(zipped(["LapiOS-Windows-9.9.9/install.ps1", "LapiOS-Windows-9.9.9/app/core.py"]), "9.9.9")
+        ok_pkg = ghupdate._extract(zipped(["KanOS-Windows-9.9.9/install.ps1", "KanOS-Windows-9.9.9/app/core.py"]), "9.9.9")
         good = os.path.isfile(os.path.join(ok_pkg, "install.ps1")) and os.path.isfile(os.path.join(ok_pkg, "app", "core.py"))
         bad = 0
-        for names in (["LapiOS-Windows-9.9.9/../evil.ps1"], ["other/install.ps1"], ["LapiOS-Windows-9.9.9/C:/x"]):
+        for names in (["KanOS-Windows-9.9.9/../evil.ps1"], ["other/install.ps1"], ["KanOS-Windows-9.9.9/C:/x"]):
             try:
                 ghupdate._extract(zipped(names), "9.9.9")
             except Exception:
                 bad += 1
         return good and bad == 3
     check("GitHub update: package paths checked", t_extract)
+
+    def t_old_names():
+        import backup
+        import files
+        import vpn
+        d = os.path.join(core.DATA_DIR, "oldnames")
+        app_dir = os.path.join(d, "app")
+        os.makedirs(app_dir)
+        with open(os.path.join(app_dir, "lapios.json"), "w") as f:
+            f.write('{"title": "Regi"}')
+        assert dock.read_meta(app_dir)["title"] == "Regi"
+        dock.write_meta(app_dir, {"title": "Uj"})
+        assert dock.read_meta(app_dir)["title"] == "Uj" and os.listdir(app_dir) == ["kanos.json"]
+        for n in ("lapios-teszt-20260101-000000.tar.gz", "kanos-teszt-20260301-000000.tar.gz", "novaos-teszt-20250101-000000.tar.gz",
+                  "lapios-mas-20260101-000000.tar.gz"):
+            open(os.path.join(d, n), "w").close()
+        assert [a["name"][:6] for a in backup.archives({"name": "teszt", "dest": d})] == ["kanos-", "lapios", "novaos"]
+        src = {"workdir": app_dir, "files": [os.path.join(app_dir, "x.yml")]}
+        assert vpn.vpn_dir(src, "a").endswith(os.path.join(".kanos-vpn", "a"))
+        os.makedirs(os.path.join(app_dir, ".lapios-vpn", "a"))
+        assert vpn.vpn_dir(src, "a").endswith(os.path.join(".lapios-vpn", "a"))
+        assert files.TRASH_NAMES == (".kanos-trash", ".lapios-trash", ".novaos-trash")
+        # an archive of the former data folder is restored into the present one
+        real, name = core.DATA_DIR, "KanOS" if IS_WINDOWS else "kanos"
+        try:
+            core.DATA_DIR = os.path.join(d, "root", name)
+            pre = backup._arcname(core.DATA_DIR)[:-5]
+            arch = os.path.join(d, "a.tar")
+            with tarfile.open(arch, "w") as tf:
+                for n in ("lapios/config.json", "lapiosx/b.txt"):
+                    ti = tarfile.TarInfo(pre + n)
+                    ti.size = 1
+                    tf.addfile(ti, io.BytesIO(b"1"))
+            out = os.path.join(d, "out")
+            with tarfile.open(arch) as tf:
+                backup._extract(tf, out, True)
+            assert os.path.isfile(os.path.join(out, pre, name, "config.json")) and os.path.isfile(os.path.join(out, pre, "lapiosx", "b.txt"))
+        finally:
+            core.DATA_DIR = real
+        # settings written under the former name
+        cfg = os.path.join(d, "config.json")
+        with open(cfg, "w") as f:
+            json.dump({"backups": [{"name": "a", "include_lapios": True}, {"name": "b", "include_novaos": False}]}, f)
+        path = core.CONFIG_PATH
+        try:
+            core.CONFIG_PATH = cfg
+            got = core.Config().data["backups"]
+        finally:
+            core.CONFIG_PATH = path
+        assert got == [{"name": "a", "include_kanos": True}, {"name": "b", "include_kanos": False}]
+        return True
+    check("Files and settings made under the former names (LapiOS, NovaOS)", t_old_names)
     secret = base64.b32encode(b"12345678901234567890").decode()
     check("TOTP – RFC 4226 tesztvektorok", lambda: core.totp_code(secret, 0) == "755224" and core.totp_code(secret, 1) == "287082"
           and core.totp_code(secret, 9) == "520489")
@@ -234,17 +286,17 @@ def unit_tests(tmp):
 
      To                         Action      From
      --                         ------      ----
-[ 1] 22/tcp                     ALLOW IN    Anywhere                   # SSH (LapiOS)
+[ 1] 22/tcp                     ALLOW IN    Anywhere                   # SSH (KanOS)
 [ 2] 80/tcp                     ALLOW IN    Anywhere
 [ 3] 6000:6010/udp              DENY IN     192.168.1.0/24
-[ 4] 22/tcp (v6)                ALLOW IN    Anywhere (v6)              # SSH (LapiOS)
+[ 4] 22/tcp (v6)                ALLOW IN    Anywhere (v6)              # SSH (KanOS)
 """
     ufw_verbose = "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\n"
 
     def t_ufw():
         r = firewall.parse_status(ufw_num, ufw_verbose)
         rules = r["rules"]
-        return (r["active"] and len(rules) == 4 and rules[0]["to"] == "22/tcp" and rules[0]["comment"] == "SSH (LapiOS)"
+        return (r["active"] and len(rules) == 4 and rules[0]["to"] == "22/tcp" and rules[0]["comment"] == "SSH (KanOS)"
                 and rules[2]["action"] == "DENY" and rules[2]["from"] == "192.168.1.0/24" and rules[3]["v6"]
                 and r["defaults"] == {"incoming": "deny", "outgoing": "allow"})
     check("UFW output interpretation", t_ufw)
@@ -482,15 +534,15 @@ def unit_tests(tmp):
         root_mp = pool.mount_of(d1)
         for mounts in ({}, {root_mp: "ext4"}):
             try:
-                pool.validate("ok", "/mnt/lapios-selftest-nincs", [d1, d2], "mfs", 10, {}, mounts=mounts)
+                pool.validate("ok", "/mnt/kanos-selftest-nincs", [d1, d2], "mfs", 10, {}, mounts=mounts)
                 return False
             except Exception:
                 pass
         if os.path.ismount("/mnt/1tb") and os.path.ismount("/mnt/3tb"):  # on the real server: two disks
-            mp, br = pool.validate("ok", "/mnt/lapios-selftest-nincs/", ["/mnt/1tb", "/mnt/3tb/"], "epmfs", 20, {})
-            assert mp == "/mnt/lapios-selftest-nincs" and br == ["/mnt/1tb", "/mnt/3tb"]
+            mp, br = pool.validate("ok", "/mnt/kanos-selftest-nincs/", ["/mnt/1tb", "/mnt/3tb/"], "epmfs", 20, {})
+            assert mp == "/mnt/kanos-selftest-nincs" and br == ["/mnt/1tb", "/mnt/3tb"]
             try:  # overlap with an existing pool
-                pool.validate("ok2", "/mnt/lapios-x", ["/mnt/1tb", "/mnt/3tb"], "mfs", 10,
+                pool.validate("ok2", "/mnt/kanos-x", ["/mnt/1tb", "/mnt/3tb"], "mfs", 10,
                               {"a": {"mountpoint": "/mnt/1tb/pool", "branches": []}})
                 return False
             except Exception:
@@ -580,7 +632,7 @@ def unit_tests(tmp):
         grass = [a for a in apps if a["id"] == "grass"]
         assert grass and grass[0]["publisher"] == "built", "grass"
         assert all(dock.image_publisher(b) for b in dock.build_base_images(grass[0]))
-        fake = {"compose": ["    image: lapios-local/valami:latest"], "build": "nincs-ilyen", "build_source": "x"}
+        fake = {"compose": ["    image: kanos-local/valami:latest"], "build": "nincs-ilyen", "build_source": "x"}
         assert dock.app_publisher(fake) is None
         assert dock.app_publisher(dict(grass[0], build_source="")) is None
         return True
@@ -680,13 +732,13 @@ def unit_tests(tmp):
     import main as mainmod
     check("Operations requiring confirmation list", lambda: all(mainmod.needs_elevation(m, p) for m, p in (
         ("WS", "/api/terminal/ws"), ("POST", "/api/users"), ("DELETE", "/api/users/x"), ("PUT", "/api/system/cron"),
-        ("POST", "/api/storage/format"), ("POST", "/api/system/lapios-update/run"), ("POST", "/api/stacks"),
+        ("POST", "/api/storage/format"), ("POST", "/api/system/kanos-update/run"), ("POST", "/api/stacks"),
         ("POST", "/api/docker/containers/abc/settings"))) and not any(mainmod.needs_elevation(m, p) for m, p in (
         ("GET", "/api/users"), ("POST", "/api/files/mkdir"), ("GET", "/api/terminal"), ("POST", "/api/stacks/x/action"))))
     import files as fileslib
     if IS_LINUX:
         check("Detecting system folders", lambda: all(fileslib.is_system_path(p) for p in (
-            "/etc", "/etc/sudoers", "/root/x", "/home/user/.ssh/authorized_keys", "/var/lib/lapios", "/usr/bin"))
+            "/etc", "/etc/sudoers", "/root/x", "/home/user/.ssh/authorized_keys", "/var/lib/kanos", "/usr/bin"))
             and not any(fileslib.is_system_path(p) for p in ("/DATA/Media", "/home/user/Dokumentumok", "/mnt/usb", "/tmp/x")))
 
         def t_owner():
@@ -800,15 +852,15 @@ def free_port():
 
 
 def api_tests(tmp):
-    section("Temporary LapiOS instance started")
+    section("Temporary KanOS instance started")
     port = free_port()
     global DATA
     data = DATA = os.path.join(tmp, "data")
     fs = os.path.join(tmp, "fs")
     os.makedirs(data)
     os.makedirs(fs)
-    env = dict(os.environ, LAPIOS_DATA=data, LAPIOS_PORT=str(port), LAPIOS_HOST="127.0.0.1", LAPIOS_SELFTEST="1",
-               LAPIOS_CLOUD_ROOT=os.path.join(tmp, "cloud"), PYTHONUNBUFFERED="1")
+    env = dict(os.environ, KANOS_DATA=data, KANOS_PORT=str(port), KANOS_HOST="127.0.0.1", KANOS_SELFTEST="1",
+               KANOS_CLOUD_ROOT=os.path.join(tmp, "cloud"), PYTHONUNBUFFERED="1")
     log_path = os.path.join(tmp, "server.log")
     log = open(log_path, "w")
     proc = subprocess.Popen([sys.executable, os.path.join(APP, "main.py")], env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -881,7 +933,7 @@ def run_api(a, base, fs):
     check("Live data", lambda: "cpu" in a.req("GET", "/api/system/live")[1]["point"])
     if IS_WINDOWS:
         for ep in ("/api/storage/pools", "/api/storage/disks", "/api/cloud", "/api/firewall", "/api/services", "/api/system/cron",
-                   "/api/system/updates", "/api/system/lapios-update", "/api/system/time", "/api/logs"):
+                   "/api/system/updates", "/api/system/kanos-update", "/api/system/time", "/api/logs"):
             check("Windows: Linux-only feature answers 501 (%s)" % ep, lambda ep=ep: a.req("GET", ep)[0] == 501)
     else:
         check("Volume-pool list", lambda: (lambda d: isinstance(d["pools"], list) and isinstance(d["candidates"], list)
@@ -911,13 +963,13 @@ def run_api(a, base, fs):
     check("Upload speed test", lambda: a.req("POST", "/api/net/speedtest/upload", b"x" * 300000)[1]["bytes"] == 300000)
     check("Status check", lambda: len(a.req("GET", "/api/system/diagnostics")[1]["checks"]) > 5)
     if not IS_WINDOWS:
-        check("LapiOS update: status", lambda: (lambda r: r["current"] and isinstance(r["candidates"], list))(a.req("GET", "/api/system/lapios-update")[1]))
+        check("KanOS update: status", lambda: (lambda r: r["current"] and isinstance(r["candidates"], list))(a.req("GET", "/api/system/kanos-update")[1]))
     if not IS_WINDOWS:
-        check("LapiOS update: invalid installer rejected", lambda: a.req("PUT", "/api/system/lapios-update/upload", b"#!/bin/sh\nrm -rf /\n" * 1000)[0] == 400
-          and a.req("POST", "/api/system/lapios-update/run", {"path": "/etc/passwd"})[0] in (400, 404))
+        check("KanOS update: invalid installer rejected", lambda: a.req("PUT", "/api/system/kanos-update/upload", b"#!/bin/sh\nrm -rf /\n" * 1000)[0] == 400
+          and a.req("POST", "/api/system/kanos-update/run", {"path": "/etc/passwd"})[0] in (400, 404))
 
     def t_port():
-        r = a.req("GET", "/api/system/lapios-update")[1]
+        r = a.req("GET", "/api/system/kanos-update")[1]
         if not isinstance(r.get("port"), int):
             return False
         if not r["candidates"]:
@@ -927,13 +979,13 @@ def run_api(a, base, fs):
         busy.bind(("127.0.0.1", 0))
         busy.listen(1)
         try:  # failed to start on invalid or busy port
-            return (a.req("POST", "/api/system/lapios-update/run", {"path": path, "port": 0})[0] == 400
-                    and a.req("POST", "/api/system/lapios-update/run", {"path": path, "port": "abc"})[0] == 400
-                    and a.req("POST", "/api/system/lapios-update/run", {"path": path, "port": busy.getsockname()[1]})[0] == 409)
+            return (a.req("POST", "/api/system/kanos-update/run", {"path": path, "port": 0})[0] == 400
+                    and a.req("POST", "/api/system/kanos-update/run", {"path": path, "port": "abc"})[0] == 400
+                    and a.req("POST", "/api/system/kanos-update/run", {"path": path, "port": busy.getsockname()[1]})[0] == 409)
         finally:
             busy.close()
     if not IS_WINDOWS:
-        check("LapiOS Port Configuration: Invalid and busy port rejected", t_port)
+        check("KanOS Port Configuration: Invalid and busy port rejected", t_port)
     check("Docker status", lambda: "installed" in a.req("GET", "/api/docker/status")[1])
     check("App Store", lambda: len(a.req("GET", "/api/appstore")[1]["apps"]) >= 50)
     check("Application tiles", lambda: a.req("GET", "/api/apps/tiles")[0] == 200)
@@ -964,7 +1016,7 @@ def run_api(a, base, fs):
         check("Windows: data folder setting (D:\\Data → D:/Data, relative rejected)", lambda:
               a.req("PUT", "/api/settings", {"data_root": "D:\\Data"})[1]["settings"]["data_root"] == "D:/Data"
               and a.req("PUT", "/api/settings", {"data_root": "Data"})[0] == 400
-              and a.req("PUT", "/api/settings", {"data_root": "C:/LapiOS-Data"})[0] == 200)
+              and a.req("PUT", "/api/settings", {"data_root": "C:/KanOS-Data"})[0] == 200)
     check("Upload conflict → 409", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "kép árvíztűrő.bin"}), content)[0] == 409)
     check("Exiting the folder (..) is prohibited", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "../x.txt"}), b"x")[0] == 400)
     check("Embedded Upload", lambda: a.req("PUT", "/api/files/upload?" + q({"dir": sub, "name": "al/mappa/a.txt"}), b"hello")[0] == 200
@@ -997,12 +1049,12 @@ def run_api(a, base, fs):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         s, d, _ = a.req("POST", "/api/files/extract", {"path": os.path.join(fs, "proba.7z")})
         out7 = os.path.join(fs, "proba")
-        # 7-Zip 23 leaves out the outward link itself and reports an error for it; older versions leave it to LapiOS
+        # 7-Zip 23 leaves out the outward link itself and reports an error for it; older versions leave it to KanOS
         check("7z extraction: requires permissions and a non-zero link", lambda: (lambda j: j["status"] == "done"
               or any("Dangerous link" in x for x in j["lines"]))(wait_job(a, d["job"]))
               and os.path.isfile(os.path.join(out7, "rendes.txt")) and os.path.islink(os.path.join(out7, "belso"))
               and not os.path.lexists(os.path.join(out7, "kifele"))
-              and not any(n.startswith(".lapios-extract-") for n in os.listdir(out7)))
+              and not any(n.startswith(".kanos-extract-") for n in os.listdir(out7)))
     os.makedirs(os.path.join(fs, "cel"))
     s, d, _ = a.req("POST", "/api/files/transfer", {"mode": "copy", "paths": [sub], "dest": os.path.join(fs, "cel")})
     check("Copy", lambda: wait_job(a, d["job"])["status"] == "done" and os.path.isfile(os.path.join(fs, "cel", "Mappa ő", "al", "mappa", "a.txt")))
@@ -1110,7 +1162,7 @@ def run_api(a, base, fs):
     bk = {}
     check("Backup creation", lambda: bk.update(a.req("POST", "/api/backups", {
         "name": "Test backup", "sources": [src], "dest": os.path.join(fs, "mentesek"), "schedule": "manual",
-        "keep": 2, "include_lapios": True})[1]) or bool(bk.get("id")))
+        "keep": 2, "include_kanos": True})[1]) or bool(bk.get("id")))
     s, d, _ = a.req("POST", "/api/backups/%s/run" % bk.get("id", "x"))
     check("Run backup", lambda: wait_job(a, d["job"])["status"] == "done")
     arch = []
@@ -1165,7 +1217,7 @@ def run_api(a, base, fs):
           and a.req("PUT", "/api/settings", {"tile_order": "rossz"})[0] == 400 and a.req("PUT", "/api/settings", {"tile_order": [1]})[0] == 400)
     check("Event Log", lambda: any(e["kind"] == "security" for e in a.req("GET", "/api/events")[1]["events"]))
     check("Background jobs list", lambda: len(a.req("GET", "/api/jobs")[1]["jobs"]) >= 3)
-    check("Static interface", lambda: b"LapiOS" in a.req("GET", "/", raw=True, nova=False)[1])
+    check("Static interface", lambda: b"KanOS" in a.req("GET", "/", raw=True, nova=False)[1])
 
     if IS_LINUX:
         section("Linux system features")
@@ -1194,7 +1246,7 @@ def run_api(a, base, fs):
         check("Docker containers", lambda: a.req("GET", "/api/docker/containers")[0] == 200)
         check("Docker images", lambda: a.req("GET", "/api/docker/images")[0] == 200)
         check("Compose applications", lambda: a.req("GET", "/api/stacks")[0] == 200)
-        if IS_WINDOWS:  # the same docker command as LapiOS uses, also when it is not on the PATH of this user
+        if IS_WINDOWS:  # the same docker command as KanOS uses, also when it is not on the PATH of this user
             import windocker
             windocker.ensure(True)
         docker_settings_tests(a, fs)
@@ -1225,7 +1277,7 @@ def devices_tests(a):
     check("Wake a device that is off → starting", lambda: a.req("POST", "/api/net/devices/%s/wake" % off["id"])[1].get("state") == "starting"
           and a.req("GET", "/api/net/devices/status?fresh=1")[1]["status"][off["id"]]["state"] == "starting")
     if shutil.which("ssh-keygen"):
-        check("LapiOS SSH key", lambda: a.req("GET", "/api/net/devices/key")[1]["key"].startswith("ssh-ed25519 "))
+        check("KanOS SSH key", lambda: a.req("GET", "/api/net/devices/key")[1]["key"].startswith("ssh-ed25519 "))
     check("Edit device", lambda: a.req("PUT", "/api/net/devices/%s" % on["id"], {"name": "Átnevezett"})[1]["device"]["name"] == "Átnevezett")
     check("Delete devices", lambda: all(a.req("DELETE", "/api/net/devices/%s" % x["id"])[0] == 200 for x in (on, off))
           and a.req("GET", "/api/net/devices")[1]["devices"] == [])
@@ -1265,13 +1317,13 @@ def security_tests(a, base):
           and e.req("POST", "/api/users", newuser)[0] == 200 and e.req("DELETE", "/api/users/probauser")[0] == 200)
     e.req("POST", "/api/auth/unelevate")
     if IS_LINUX:
-        check("System folder write without confirmation → 428", lambda: e.req("POST", "/api/files/mkdir", {"path": "/etc", "name": "lapios-proba"})[0] == 428
-              and not os.path.exists("/etc/lapios-proba"))
+        check("System folder write without confirmation → 428", lambda: e.req("POST", "/api/files/mkdir", {"path": "/etc", "name": "kanos-proba"})[0] == 428
+              and not os.path.exists("/etc/kanos-proba"))
     check("Terminal cannot open without confirmation", lambda: ws_closed_code(base, e.cookie()) == 4428)
     if IS_WINDOWS:
         check("System folder write without confirmation → 428 (Windows)", lambda: e.req("POST", "/api/files/mkdir",
-              {"path": os.environ.get("SystemRoot", "C:\\Windows"), "name": "lapios-proba"})[0] == 428
-              and not os.path.exists(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "lapios-proba")))
+              {"path": os.environ.get("SystemRoot", "C:\\Windows"), "name": "kanos-proba"})[0] == 428
+              and not os.path.exists(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "kanos-proba")))
     else:
         check("Mount volume confirmation required → 428", lambda: e.req("POST", "/api/storage/pools", {"name": "x"})[0] == 428
               and e.req("POST", "/api/storage/persist", {"mountpoint": "/mnt/x"})[0] == 428)
@@ -1281,9 +1333,9 @@ def security_tests(a, base):
     store_apps = store.get("apps", store) if isinstance(store, dict) else store
     app_id = next((x["id"] for x in store_apps if isinstance(x, dict) and x.get("id")), "")
     check("App store: edited compose without confirmation → 428", lambda: e.req("POST", "/api/appstore/install",
-          {"app_id": app_id, "name": "lapiosproba428", "compose": "services:\n  x:\n    image: alpine\n    privileged: true\n"})[0] in (428, 400)
-          and not os.path.exists(os.path.join(DATA, "apps", "lapiosproba428")))
-    fd, suid = tempfile.mkstemp(prefix="lapios-suid-")
+          {"app_id": app_id, "name": "kanosproba428", "compose": "services:\n  x:\n    image: alpine\n    privileged: true\n"})[0] in (428, 400)
+          and not os.path.exists(os.path.join(DATA, "apps", "kanosproba428")))
+    fd, suid = tempfile.mkstemp(prefix="kanos-suid-")
     os.close(fd)
     if IS_WINDOWS:
         check("Windows: chmod answers 501", lambda: e.req("POST", "/api/files/chmod", {"path": suid, "mode": "4755"})[0] == 501)
@@ -1291,11 +1343,11 @@ def security_tests(a, base):
         check("Setuid permission without confirmation → 428", lambda: e.req("POST", "/api/files/chmod", {"path": suid, "mode": "4755"})[0] == 428
               and not os.stat(suid).st_mode & 0o4000)
     os.remove(suid)
-    check("Reading LapiOS data / keys without confirmation → 428", lambda: e.req("GET", "/api/files/raw?path=" + urllib.parse.quote(os.path.join(DATA, "config.json")))[0] == 428
+    check("Reading KanOS data / keys without confirmation → 428", lambda: e.req("GET", "/api/files/raw?path=" + urllib.parse.quote(os.path.join(DATA, "config.json")))[0] == 428
           and e.req("GET", "/api/files/list?path=" + urllib.parse.quote(
               os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "config") if IS_WINDOWS else "/root"))[0] == 428)
-    check("Backup of the LapiOS data without confirmation → 428", lambda: e.req("POST", "/api/backups", {
-        "name": "Proba428", "sources": [], "dest": tempfile.gettempdir(), "schedule": "manual", "keep": 1, "include_lapios": True})[0] == 428)
+    check("Backup of the KanOS data without confirmation → 428", lambda: e.req("POST", "/api/backups", {
+        "name": "Proba428", "sources": [], "dest": tempfile.gettempdir(), "schedule": "manual", "keep": 1, "include_kanos": True})[0] == 428)
     if shutil.which("smbd") and not IS_WINDOWS:
         check("Samba: writable guest share of a system folder refused", lambda: e.req("POST", "/api/storage/samba/shares",
               {"name": "proba", "path": "/etc", "guest": True})[0] == 403)
@@ -1389,11 +1441,11 @@ def cloud_tests(a, fs):
         check("Unmount", lambda: a.req("POST", "/api/cloud/%s/unmount" % name)[0] == 200 and not os.path.ismount(mp))
         check("Remount", lambda: a.req("POST", "/api/cloud/%s/mount" % name)[0] == 200 and os.path.ismount(mp))
         check("Uninstall (service and settings also)", lambda: a.req("DELETE", "/api/cloud/" + name)[0] == 200
-              and not os.path.exists("/etc/systemd/system/lapios-cloud-%s.service" % name) and not os.path.ismount(mp)
+              and not os.path.exists("/etc/systemd/system/kanos-cloud-%s.service" % name) and not os.path.ismount(mp)
               and not any(r["name"] == name for r in a.req("GET", "/api/cloud")[1]["remotes"])
               and os.path.isfile(os.path.join(srv_dir, "felhő.txt")))
     finally:
-        if os.path.exists("/etc/systemd/system/lapios-cloud-%s.service" % name):
+        if os.path.exists("/etc/systemd/system/kanos-cloud-%s.service" % name):
             a.req("DELETE", "/api/cloud/" + name)
         srv.terminate()
         try:
@@ -1412,9 +1464,9 @@ def docker_settings_tests(a, fs):
             print("  - The alpine test image cannot be downloaded (no internet?), the test is missing")
             return
     tag = "%d" % (time.time() * 1000 % 10 ** 9)
-    solo = "lapios-selftest-solo-" + tag
-    project = "lapiosselftest" + tag
-    cname = "lapios-selftest-compose-" + tag
+    solo = "kanos-selftest-solo-" + tag
+    project = "kanosselftest" + tag
+    cname = "kanos-selftest-compose-" + tag
     cdir = os.path.join(fs, "composeproj")
     os.makedirs(cdir)
     cfile = os.path.join(cdir, "docker-compose.yml")
@@ -1457,7 +1509,7 @@ def docker_settings_tests(a, fs):
         after = settings(cname)
         check("Compose file and container updated", lambda: after["running"] and after["restart"] == "always"
               and {"key": "A", "value": "2"} in after["env"] and {"key": "PRICE", "value": "5$"} in after["env"]
-              and len(after["ports"]) == 1 and os.path.exists(cfile + ".lapios.bak"))
+              and len(after["ports"]) == 1 and os.path.exists(cfile + ".kanos.bak"))
     finally:
         subprocess.call(["docker", "rm", "-f", solo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if os.path.exists(cfile):
@@ -1489,12 +1541,12 @@ def main():
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    print("LapiOS self-check")
-    tmp = tempfile.mkdtemp(prefix="lapios-selftest-")
+    print("KanOS self-check")
+    tmp = tempfile.mkdtemp(prefix="kanos-selftest-")
     try:
-        os.environ["LAPIOS_DATA"] = os.path.join(tmp, "unitdata")
-        os.environ["LAPIOS_SELFTEST"] = "1"  # no permission changes on the temporary folder (works without administrator rights)
-        os.makedirs(os.environ["LAPIOS_DATA"], exist_ok=True)
+        os.environ["KANOS_DATA"] = os.path.join(tmp, "unitdata")
+        os.environ["KANOS_SELFTEST"] = "1"  # no permission changes on the temporary folder (works without administrator rights)
+        os.makedirs(os.environ["KANOS_DATA"], exist_ok=True)
         sys.path.insert(0, APP)
         part = sys.argv[1] if len(sys.argv) > 1 else ""  # "unit" or "api": one half only (they can run side by side)
         if part != "api":

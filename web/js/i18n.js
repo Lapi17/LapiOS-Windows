@@ -1,4 +1,4 @@
-/* LapiOS - optional UI languages. English is the source language: it needs no dictionary and costs nothing.
+/* KanOS - optional UI languages. English is the source language: it needs no dictionary and costs nothing.
    Other languages load a dictionary and translate the page as it is rendered, including server messages.
    Dictionary keys are the English strings; {} stands for a dynamic value. */
 'use strict';

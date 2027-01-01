@@ -1,5 +1,5 @@
 """Edit container settings (similar to the "Settings" window in CasaOS). For containers created with Compose
-(LapiOS, CasaOS, manual compose), modify the Compose file service with a backup, verification, and rollback in
+(KanOS, CasaOS, manual compose), modify the Compose file service with a backup, verification, and rollback in
 case of error. For standalone (docker run) containers, recreate them while preserving the existing
 configuration; if the new one fails to start, revert to the old one."""
 import copy
@@ -90,7 +90,7 @@ def _yaml():
         import yaml
         return yaml
     except ImportError:
-        core.fail("The PyYAML package is missing – rerun the LapiOS installer.", 500)
+        core.fail("The PyYAML package is missing – rerun the KanOS installer.", 500)
 
 
 def compose_env():
@@ -145,7 +145,7 @@ def casaos_meta(path):
 
 
 def container_meta(name, labels=None, ports=None):
-    """Display data (title, icon, web address) – LapiOS settings > CasaOS data > default."""
+    """Display data (title, icon, web address) – KanOS settings > CasaOS data > default."""
     labels = labels or {}
     project = labels.get("com.docker.compose.project")
     out = {"title": name, "icon": "", "port": None, "path": "/", "scheme": "http"}
@@ -552,7 +552,7 @@ def apply_compose(cur, cur_norm, spec):
     text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False, width=4096)
     env = compose_env()
     base, cwd = _compose_base(src)
-    backup = path + ".lapios.bak"
+    backup = path + ".kanos.bak"
     shutil.copy2(path, backup)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -681,7 +681,7 @@ def apply_standalone(cur, cur_norm, spec):
         except Exception:
             if core.stream_command(job, ["docker", "pull", image]) != 0:
                 raise RuntimeError("Image download failed – container did not change.")
-        temp_name = "%s-lapios-old-%d" % (old_name, int(time.time()))
+        temp_name = "%s-kanos-old-%d" % (old_name, int(time.time()))
         job.log("Stop and rename old container: %s" % temp_name)
         if was_running:
             api.stop(cur["id"], timeout=20)

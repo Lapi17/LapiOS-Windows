@@ -2,7 +2,7 @@
 "<service>-vpn" Gluetun service is placed in the compose file, and the application uses its network mode
 (network_mode: service:…). This ensures all application traffic goes through the VPN; if the VPN is down, there
 is no internet (the Gluetun firewall acts as a kill switch). Web ports move to the Gluetun container and are
-accessible from the local network. Original settings are preserved in the "x-lapios-vpn" section, restoring all
+accessible from the local network. Original settings are preserved in the "x-kanos-vpn" section, restoring all
 settings upon shutdown. WireGuard keys are stored separately in an env file readable only by root. For ProtonVPN
 port forwarding (NAT-PMP), Gluetun requests the port; for Transmission, a small helper container
 ("<service>-vpn-port") automatically sets it as the Transmission peer port."""
@@ -23,7 +23,8 @@ import dock
 router = APIRouter()
 
 GLUETUN_IMAGE = "qmcgaw/gluetun:v3"
-X_KEY = "x-lapios-vpn"
+X_KEY = "x-kanos-vpn"
+DIR_NAMES = (".kanos-vpn",) + tuple(".%s-vpn" % n for n in core.OLD_NAMES)  # apps set up under the former names keep their folder
 KEY_RE = re.compile(r"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 PF_RE = re.compile(r"^#\s*NAT-PMP.*=\s*on\s*$", re.I)
@@ -134,12 +135,15 @@ def names(svc):
 
 def vpn_dir(src, svc):
     base = src.get("workdir") if src.get("workdir") and os.path.isdir(src["workdir"]) else os.path.dirname(src["files"][0])
-    return os.path.join(base, ".lapios-vpn", svc)
+    for n in DIR_NAMES:
+        if os.path.isdir(os.path.join(base, n, svc)):
+            return os.path.join(base, n, svc)
+    return os.path.join(base, DIR_NAMES[0], svc)
 
 
 def key_dir(src, svc):
     """Folder of the env file with the WireGuard keys. Windows: apart from the state folder that is mounted into the
-    containers, in the protected LapiOS data folder (only the compose command, run by LapiOS, reads it)."""
+    containers, in the protected KanOS data folder (only the compose command, run by KanOS, reads it)."""
     if core.IS_WINDOWS:
         # Both names come from container labels, which anybody using Docker can set: never "..", never a separator
         def safe(n):
@@ -233,7 +237,7 @@ def enable_compose(data, svc_name, src, wg, port_forwarding, tz):
     if data[X_KEY] is None:
         data[X_KEY] = {}
     data[X_KEY][svc_name] = record
-    env = ["# LapiOS VPN – WireGuard keys (%s)" % svc_name,
+    env = ["# KanOS VPN – WireGuard keys (%s)" % svc_name,
            "WIREGUARD_PRIVATE_KEY=" + wg["private_key"], "WIREGUARD_PUBLIC_KEY=" + wg["public_key"],
            "WIREGUARD_ENDPOINT_IP=" + wg["endpoint_ip"], "WIREGUARD_ENDPOINT_PORT=" + wg["endpoint_port"],
            "WIREGUARD_ADDRESSES=" + wg["addresses"]]
@@ -271,6 +275,10 @@ def _context(cid):
     if src["type"] != "compose":
         core.fail("VPN can only be configured for the Compose app (e.g., the app installed from the app store).")
     path, data = csettings._service_file(src)
+    for old in core.OLD_NAMES:  # set up under the former name of the project
+        if "x-%s-vpn" % old in data:
+            val = data.pop("x-%s-vpn" % old)
+            data.setdefault(X_KEY, val)
     return cur, src, path, data
 
 
@@ -368,7 +376,7 @@ def _apply(cur, src, path, text, title, before, after, cleanup=None, pull=()):
     pull: preload services."""
     env = csettings.compose_env()
     base, cwd = csettings._compose_base(src)
-    backup = path + ".lapios.bak"
+    backup = path + ".kanos.bak"
     shutil.copy2(path, backup)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -472,7 +480,7 @@ def vpn_disable(cid: str, data: dict = Body(None)):
         return True
 
     def cleanup(ok):
-        if ok and d and os.path.basename(os.path.dirname(d)) == ".lapios-vpn":
+        if ok and d and os.path.basename(os.path.dirname(d)) in DIR_NAMES:
             shutil.rmtree(d, ignore_errors=True)
             shutil.rmtree(key_dir(src, svc), ignore_errors=True)
 

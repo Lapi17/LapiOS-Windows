@@ -1,23 +1,29 @@
-# LapiOS for Windows - installer / updater. Run as administrator (install.cmd does it for you):
+# KanOS for Windows - installer / updater. Run as administrator (install.cmd does it for you):
 #   powershell -ExecutionPolicy Bypass -File install.ps1
 # Optional environment variables:
-#   LAPIOS_PORT=8080   web interface port (default: 80, or 8080 if 80 is taken; an update keeps the previous port)
+#   KANOS_PORT=8080   web interface port (default: 80, or 8080 if 80 is taken; an update keeps the previous port)
 #   SKIP_SELFTEST=1    skip the self-test at the end (a quick update skips it unless SELFTEST=1)
-#   FULL=1             complete reinstallation even if LapiOS is already installed (otherwise: quick update of the files)
+#   FULL=1             complete reinstallation even if KanOS is already installed (otherwise: quick update of the files)
 #   FORCE=1            continue even if the port is in use
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
-$AppDir  = Join-Path $env:ProgramFiles 'LapiOS'
-$DataDir = Join-Path $env:ProgramData 'LapiOS'
-$Task    = 'LapiOS'
-$ConfFile = Join-Path $AppDir 'lapios-service.json'
+$AppDir  = Join-Path $env:ProgramFiles 'KanOS'
+$DataDir = Join-Path $env:ProgramData 'KanOS'
+$Task    = 'KanOS'
+$ConfFile = Join-Path $AppDir 'kanos-service.json'
+# The project was called LapiOS before 1.6.0: such an installation is taken over (settings, apps, port, Python environment)
+$OldTask   = 'LapiOS'
+$OldAppDir = Join-Path $env:ProgramFiles 'LapiOS'
+$OldData   = Join-Path $env:ProgramData 'LapiOS'
+$NewData   = $DataDir
 
 function Step($t) { Write-Host ''; Write-Host "==> $t" -ForegroundColor Cyan }
 function Ok($t)   { Write-Host "  + $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "  ! $t" -ForegroundColor Yellow }
 $script:Rollback = $false
+$script:TakeOver = $false
 $PrevDir = Join-Path $AppDir 'previous'
 $Wheels = $null
 # If the new version cannot be installed completely or does not start, the previous program files are put back
@@ -26,8 +32,9 @@ function Restore-Previous {
   if (-not $script:Rollback) { return }
   $script:Rollback = $false
   Warn 'The update failed - restoring the previous version...'
+  if ($script:TakeOver) { Restore-FormerName; return }
   try {
-    Stop-LapiOS
+    Stop-KanOS
     foreach ($d in 'app', 'web', 'tests', 'requirements-windows.txt', 'uninstall.ps1') {
       $old = Join-Path $PrevDir $d
       if (Test-Path $old) {
@@ -40,11 +47,43 @@ function Restore-Previous {
     Warn 'The previous version is running again. Your settings and applications are unchanged.'
   } catch { Warn "The previous version could not be restored: $($_.Exception.Message)" }
 }
-function Stop-LapiOS {
-  Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+# The installation under the former name is still complete, only its data folder may have been renamed
+function Restore-FormerName {
+  try {
+    Stop-KanOS
+    Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-NetFirewallRule -Name 'KanOS' -ErrorAction SilentlyContinue
+    Set-MachinePath $null $AppDir
+    Remove-Item -LiteralPath $AppDir -Recurse -Force -ErrorAction SilentlyContinue
+    $keep = Join-Path $DataDir 'config.json.before-kanos'
+    if (Test-Path -LiteralPath $keep) { Move-Item -LiteralPath $keep -Destination (Join-Path $DataDir 'config.json') -Force }
+    if ((Test-Link $OldData) -and (Test-Path -LiteralPath $NewData)) {
+      [IO.Directory]::Delete($OldData)  # the link only
+      try { [IO.Directory]::Move($NewData, $OldData) } catch { New-DataLink }
+    }
+    Start-ScheduledTask -TaskName $OldTask
+    Warn 'The previous version is running again. Your settings and applications are unchanged.'
+  } catch { Warn "The previous version could not be restored: $($_.Exception.Message)" }
+}
+function Test-Link($path) {
+  $i = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+  return [bool]($i -and ($i.Attributes -band [IO.FileAttributes]::ReparsePoint))
+}
+# Existing containers refer to files by the former path: a hidden link leads to the new folder
+function New-DataLink {
+  New-Item -ItemType Junction -Path $OldData -Target $NewData | Out-Null
+  (Get-Item -LiteralPath $OldData -Force).Attributes = 'Directory, Hidden, ReparsePoint'
+}
+function Set-MachinePath($add, $remove) {
+  $parts = @([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' | Where-Object { $_ -and $_ -ne $remove })
+  if ($add -and $parts -notcontains $add) { $parts += $add }
+  [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'Machine')
+}
+function Stop-KanOS($name = $Task, $dir = $AppDir) {
+  Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
   Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine -like "*$AppDir\app\main.py*" } |
+    Where-Object { $_.CommandLine -and $_.CommandLine -like "*$dir\app\main.py*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 function Die($t)  { Write-Host ''; Write-Host "ERROR: $t" -ForegroundColor Red; Restore-Previous; exit 1 }
@@ -53,21 +92,61 @@ trap { Die $_.Exception.Message }
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Die 'Run as administrator (double-click install.cmd).' }
 if ([Environment]::OSVersion.Version.Build -lt 17763) { Die 'Windows 10 version 1809 or newer is required.' }
-if (-not (Test-Path (Join-Path $Src 'app\main.py'))) { Die 'Run the installer from the extracted LapiOS-Windows folder (app\ is missing).' }
+if (-not (Test-Path (Join-Path $Src 'app\main.py'))) { Die 'Run the installer from the extracted KanOS-Windows folder (app\ is missing).' }
 $Version = (Select-String -Path (Join-Path $Src 'app\core.py') -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
-$Mode = if (Test-Path $AppDir) { 'Update' } else { 'Install' }
+
+# One-click update from a version with the former name: the installer was started from inside the data folder that is about
+# to be renamed (Windows refuses that while files in it are open). It continues from a folder of its own, as a one-off task.
+if ($Src.StartsWith($OldData + '\', [StringComparison]::OrdinalIgnoreCase) -and -not (Test-Link $OldData)) {
+  $setup = Join-Path $env:ProgramData ('KanOS-Setup-' + [guid]::NewGuid())
+  New-Item -ItemType Directory -Path $setup | Out-Null
+  icacls $setup /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { Die "Could not protect $setup." }
+  Copy-Item -LiteralPath $Src -Destination (Join-Path $setup 'pkg') -Recurse
+  $runner = Join-Path $setup 'run.ps1'
+  $wanted = if ($env:KANOS_PORT) { $env:KANOS_PORT } else { $env:LAPIOS_PORT }
+  $lines = @(
+    "Wait-Process -Id $PID -Timeout 60 -ErrorAction SilentlyContinue",
+    "`$env:SKIP_SELFTEST = '$(if ($env:SKIP_SELFTEST -eq '1') { '1' })'",
+    "`$env:FULL = '$(if ($env:FULL -eq '1') { '1' })'",
+    "`$env:KANOS_PORT = '$(if ($wanted) { [int]$wanted })'",
+    "& '$setup\pkg\install.ps1' *> '$setup\last.log'",
+    "foreach (`$d in '$NewData', '$OldData') { if (Test-Path `"`$d\config.json`") { New-Item -ItemType Directory -Force -Path `"`$d\update`" | Out-Null; Copy-Item '$setup\last.log' `"`$d\update\last.log`" -Force; break } }",
+    "Remove-Item -LiteralPath '$setup' -Recurse -Force -ErrorAction SilentlyContinue",
+    "Unregister-ScheduledTask -TaskName 'KanOS-Setup' -Confirm:`$false")
+  Set-Content -Path $runner -Value $lines -Encoding UTF8
+  Register-ScheduledTask -TaskName 'KanOS-Setup' -Force -Description 'KanOS update' `
+    -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`"") `
+    -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) `
+    -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)) | Out-Null
+  Start-ScheduledTask -TaskName 'KanOS-Setup'
+  Write-Host "LapiOS is now called KanOS: the update to $Version continues in the background."
+  exit 0
+}
+
+$Old = -not (Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue) -and [bool](Get-ScheduledTask -TaskName $OldTask -ErrorAction SilentlyContinue)
+$CurDir = if ($Old) { $OldAppDir } else { $AppDir }  # where the installed version is now
+$Mode = if ((Test-Path $AppDir) -or $Old) { 'Update' } else { 'Install' }
 
 # ------------------------------------------------------------------ port
 $PrevPort = $null
-if (Test-Path $ConfFile) { try { $PrevPort = (Get-Content $ConfFile -Raw | ConvertFrom-Json).LAPIOS_PORT } catch { Write-Verbose 'no previous port' } }
+$PrevData = $null
+$CurConf = if ($Old) { Join-Path $OldAppDir 'lapios-service.json' } else { $ConfFile }
+if (Test-Path $CurConf) {
+  try {
+    $conf = Get-Content $CurConf -Raw | ConvertFrom-Json
+    if ($Old) { $PrevPort = $conf.LAPIOS_PORT; $PrevData = $conf.LAPIOS_DATA } else { $PrevPort = $conf.KANOS_PORT; $PrevData = $conf.KANOS_DATA }
+  } catch { Write-Verbose 'no previous port' }
+}
 function Test-PortBusy($p) { [bool](Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue) }
-if ($env:LAPIOS_PORT) { $Port = [int]$env:LAPIOS_PORT }
+if ($env:KANOS_PORT) { $Port = [int]$env:KANOS_PORT }
+elseif ($env:LAPIOS_PORT) { $Port = [int]$env:LAPIOS_PORT }
 elseif ($PrevPort) { $Port = [int]$PrevPort }
 elseif (Test-PortBusy 80) { $Port = 8080 } else { $Port = 80 }
 if ($Port -lt 1 -or $Port -gt 65535) { Die "Invalid port: $Port" }
 
 Write-Host ''
-Write-Host "  * LapiOS for Windows $Version - $Mode  (port: $Port)" -ForegroundColor White
+Write-Host "  * KanOS for Windows $Version - $Mode  (port: $Port)" -ForegroundColor White
 
 # ------------------------------------------------------------------ Python
 Step 'Checking the installation'
@@ -97,24 +176,24 @@ function Find-Python {
   }
   return $null
 }
-# Quick update: LapiOS is installed and working - only the program files are replaced; Python, the background task,
+# Quick update: KanOS is installed and working - only the program files are replaced; Python, the background task,
 # the firewall rule and (unless the requirements changed) the packages stay as they are. FULL=1: complete installation.
 $Quick = $false
-if ($Mode -eq 'Update' -and $env:FULL -ne '1' -and (Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue) -and
-    (Test-Path $ConfFile) -and (Test-Path (Join-Path $AppDir 'venv\Scripts\pythonw.exe'))) {
-  $cfgFile = Join-Path $AppDir 'venv\pyvenv.cfg'
+if ($Mode -eq 'Update' -and $env:FULL -ne '1' -and ($Old -or (Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue)) -and
+    (Test-Path $CurConf) -and (Test-Path (Join-Path $CurDir 'venv\Scripts\pythonw.exe'))) {
+  $cfgFile = Join-Path $CurDir 'venv\pyvenv.cfg'
   $baseHome = if (Test-Path $cfgFile) { (Select-String -Path $cfgFile -Pattern '^home = (.+)$').Matches[0].Groups[1].Value } else { '' }
   if ($baseHome -and (Test-ProtectedPath (Join-Path $baseHome 'python.exe'))) {
     # A damaged environment prints an error here, which must lead to the complete installation, not stop the installer
     try {
-      & (Join-Path $AppDir 'venv\Scripts\python.exe') -c 'import fastapi, uvicorn, psutil, winpty' 2>$null
+      & (Join-Path $CurDir 'venv\Scripts\python.exe') -c 'import fastapi, uvicorn, psutil, winpty' 2>$null
       if ($LASTEXITCODE -eq 0) { $Quick = $true }
     } catch { Write-Verbose 'the Python environment is damaged' }
   }
 }
 if ($Quick) {
   $Mode = 'Quick update'
-  Ok 'LapiOS is already installed - only the program files are replaced (full reinstall: set FULL=1)'
+  Ok 'KanOS is already installed - only the program files are replaced (full reinstall: set FULL=1)'
 } else {
 $Python = Find-Python
 if (-not $Python) {
@@ -157,15 +236,15 @@ Ok "Python: $Python"
 # The new Python packages are downloaded while the installed version is still running: without internet the update
 # stops here and nothing has changed. (They cannot be installed yet: Windows locks the files in use.)
 $reqNew = Join-Path $Src 'requirements-windows.txt'
-$reqOld = Join-Path $AppDir 'requirements-windows.txt'
+$reqOld = Join-Path $CurDir 'requirements-windows.txt'
 $ReqChanged = -not ((Test-Path $reqOld) -and ((Get-FileHash $reqOld).Hash -eq (Get-FileHash $reqNew).Hash))
 if ($ReqChanged -or -not $Quick) {
   Step 'Downloading the Python packages'
-  $Wheels = Join-Path $env:TEMP ('lapios-wheels-' + [guid]::NewGuid())
+  $Wheels = Join-Path $env:TEMP ('kanos-wheels-' + [guid]::NewGuid())
   New-Item -ItemType Directory -Path $Wheels | Out-Null
   # Only administrators may change what is installed from here
   icacls $Wheels /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
-  $dlPy = if ($Quick) { Join-Path $AppDir 'venv\Scripts\python.exe' } else { $Python }
+  $dlPy = if ($Quick) { Join-Path $CurDir 'venv\Scripts\python.exe' } else { $Python }
   # Wheels only: no package build scripts run with administrator rights
   & $dlPy -m pip download -q --disable-pip-version-check --only-binary=:all: -d $Wheels -r $reqNew
   if ($LASTEXITCODE -ne 0) { Die 'The Python packages could not be downloaded (internet connection?). Nothing was changed.' }
@@ -173,24 +252,53 @@ if ($ReqChanged -or -not $Quick) {
 }
 
 # ------------------------------------------------------------------ stop the running copy
-$existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
-if ($existing) {
-  Step 'Stopping the running LapiOS for the update'
-  Stop-LapiOS
-}
-if ((Test-PortBusy $Port) -and $env:FORCE -ne '1') {
-  Die "Port $Port is already in use. Choose another: set LAPIOS_PORT=8090 before running install.ps1 (or FORCE=1)."
-}
-
-# ------------------------------------------------------------------ files
-Step "Copying files: $AppDir"
-# Anyone may create folders under ProgramData: a LapiOS folder that existed before LapiOS and is not owned by an
-# administrator could hold planted accounts or settings - it is moved aside, never used.
 function Get-OwnerSid($path) { (Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier]).Value }
 function Test-AdminSid($sid) {
   if ($sid -in @('S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)) { return $true }
   return [bool](Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue | Where-Object { $_.SID.Value -eq $sid })
 }
+$HaveOldData = (Test-Path -LiteralPath $OldData) -and -not (Test-Link $OldData) -and (Test-Path (Join-Path $OldData 'config.json'))
+if ($HaveOldData -and -not (Test-AdminSid (Get-OwnerSid $OldData))) { $HaveOldData = $false; Warn "$OldData was not created by an administrator - not used." }
+if ($HaveOldData -and $Old -and (Test-Path (Join-Path $NewData 'config.json'))) {
+  Die "Settings were found both in $OldData and $NewData. Move the one you do not need away, then run the installer again. Nothing was changed."
+}
+if ($Old) {
+  Step 'LapiOS is now called KanOS: taking over the installation'
+  # The program is copied, the old one stays until the new one has started, so there is a way back
+  if (Test-Path $AppDir) { Remove-Item -LiteralPath $AppDir -Recurse -Force }  # no task uses it: an interrupted update
+  New-Item -ItemType Directory -Path $AppDir | Out-Null
+  $script:TakeOver = $true
+  if ($Quick) {
+    robocopy (Join-Path $OldAppDir 'venv') (Join-Path $AppDir 'venv') /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { Remove-Item -LiteralPath $AppDir -Recurse -Force; Die 'The Python environment could not be copied (disk full?). Nothing was changed.' }
+  }
+  if (Test-Path "$OldAppDir\web\vendor") { New-Item -ItemType Directory -Path "$AppDir\web" | Out-Null; Copy-Item "$OldAppDir\web\vendor" "$AppDir\web\vendor" -Recurse }
+}
+$existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+if ($existing) {
+  Step 'Stopping the running KanOS for the update'
+  Stop-KanOS
+}
+if ($Old) { $script:Rollback = $true; Stop-KanOS $OldTask $OldAppDir }
+# The data folder gets the new name. If something keeps it in use, it stays where it is and the next update tries again.
+if ($HaveOldData -and -not (Test-Path (Join-Path $NewData 'config.json'))) {
+  if (Test-Path -LiteralPath $NewData) { Move-Item -LiteralPath $NewData -Destination ("$NewData.unused-" + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+  Copy-Item -LiteralPath (Join-Path $OldData 'config.json') -Destination (Join-Path $OldData 'config.json.before-kanos') -Force
+  $moved = $false
+  for ($i = 0; $i -lt 15 -and -not $moved; $i++) {
+    try { [IO.Directory]::Move($OldData, $NewData); $moved = $true } catch { Start-Sleep -Seconds 1 }
+  }
+  if ($moved) { New-DataLink; Ok "Settings and installed applications: $NewData" }
+  else { $DataDir = $OldData; Warn "$OldData is in use by another program - the settings stay there for now." }
+}
+if ((Test-PortBusy $Port) -and $env:FORCE -ne '1') {
+  Die "Port $Port is already in use. Choose another: set KANOS_PORT=8090 before running install.ps1 (or FORCE=1)."
+}
+
+# ------------------------------------------------------------------ files
+Step "Copying files: $AppDir"
+# Anyone may create folders under ProgramData: a KanOS folder that existed before KanOS and is not owned by an
+# administrator could hold planted accounts or settings - it is moved aside, never used.
 if ((Test-Path $DataDir) -and -not (Test-AdminSid (Get-OwnerSid $DataDir))) {
   $aside = "$DataDir.untrusted-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
   Move-Item -LiteralPath $DataDir -Destination $aside
@@ -205,7 +313,7 @@ if ($existing -and (Test-Path "$AppDir\app\main.py")) {
   }
   $script:Rollback = $true
 }
-$vendorKeep = Join-Path $env:TEMP ('lapios-vendor-' + [guid]::NewGuid())
+$vendorKeep = Join-Path $env:TEMP ('kanos-vendor-' + [guid]::NewGuid())
 if (Test-Path "$AppDir\web\vendor") { Copy-Item "$AppDir\web\vendor" $vendorKeep -Recurse }
 foreach ($d in 'app', 'web', 'tests') { if (Test-Path "$AppDir\$d") { Remove-Item "$AppDir\$d" -Recurse -Force } }
 foreach ($d in 'app', 'web', 'tests') { Copy-Item (Join-Path $Src $d) (Join-Path $AppDir $d) -Recurse }
@@ -223,8 +331,8 @@ Ok "Data folder protected: $DataDir"
 
 # Default app data folder: ordinary users must not plant links or files in it (the console user, who runs
 # Docker Desktop, may change it)
-$AppData = 'C:\LapiOS-Data'
-if (-not (Test-Path $AppData)) {
+$AppData = 'C:\KanOS-Data'
+if (-not (Test-Path $AppData) -and -not (Test-Path 'C:\LapiOS-Data')) {  # apps installed earlier keep their data folder
   New-Item -ItemType Directory -Path $AppData | Out-Null
   icacls $AppData /setowner '*S-1-5-32-544' /Q | Out-Null
   icacls $AppData /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
@@ -274,32 +382,31 @@ foreach ($p in $parts) {
 if ($all) { Ok 'Downloaded - the interface works without internet' } else { Warn 'Not everything could be downloaded - the browser will fetch the missing parts from the CDN.' }
 
 # ------------------------------------------------------------------ command-line tool
-Set-Content -Path (Join-Path $AppDir 'lapios.cmd') -Encoding ASCII -Value "@`"%~dp0venv\Scripts\python.exe`" `"%~dp0app\cli.py`" %*"
-$mp = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-if (($mp -split ';') -notcontains $AppDir) { [Environment]::SetEnvironmentVariable('Path', ($mp.TrimEnd(';') + ';' + $AppDir), 'Machine') }
-Ok 'Command-line tool: lapios (help: lapios help, in an administrator terminal)'
+Set-Content -Path (Join-Path $AppDir 'kanos.cmd') -Encoding ASCII -Value "@`"%~dp0venv\Scripts\python.exe`" `"%~dp0app\cli.py`" %*"
+Set-MachinePath $AppDir $null
+Ok 'Command-line tool: kanos (help: kanos help, in an administrator terminal)'
 
 # ------------------------------------------------------------------ service (scheduled task as SYSTEM)
 Step 'Background service'
 $PortChanged = "$Port" -ne "$PrevPort"
-if ($Quick -and -not $PortChanged) {
+if ($Quick -and -not $PortChanged -and -not $Old -and $PrevData -eq $DataDir) {
   Start-ScheduledTask -TaskName $Task
-  Ok 'The LapiOS task was restarted with the new files'
+  Ok 'The KanOS task was restarted with the new files'
 } else {
-@{ LAPIOS_PORT = $Port; LAPIOS_DATA = $DataDir } | ConvertTo-Json | Set-Content -Path $ConfFile -Encoding ASCII
+@{ KANOS_PORT = $Port; KANOS_DATA = $DataDir } | ConvertTo-Json | Set-Content -Path $ConfFile -Encoding ASCII
 $action    = New-ScheduledTaskAction -Execute (Join-Path $AppDir 'venv\Scripts\pythonw.exe') -Argument "`"$AppDir\app\main.py`"" -WorkingDirectory $AppDir
 $trigger   = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
                -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
-  -Description 'LapiOS - home server dashboard (web interface)' -Force | Out-Null
+  -Description 'KanOS - home server dashboard (web interface)' -Force | Out-Null
 Start-ScheduledTask -TaskName $Task
-Ok 'The LapiOS task runs at start-up as SYSTEM and restarts itself on failure'
+Ok 'The KanOS task runs at start-up as SYSTEM and restarts itself on failure'
 
 # Firewall: private and domain networks only (never public Wi-Fi)
-Remove-NetFirewallRule -Name 'LapiOS' -ErrorAction SilentlyContinue
-New-NetFirewallRule -Name 'LapiOS' -DisplayName 'LapiOS web interface' -Direction Inbound -Protocol TCP -LocalPort $Port `
+Remove-NetFirewallRule -Name 'KanOS' -ErrorAction SilentlyContinue
+New-NetFirewallRule -Name 'KanOS' -DisplayName 'KanOS web interface' -Direction Inbound -Protocol TCP -LocalPort $Port `
   -Action Allow -Profile Private, Domain | Out-Null
 Ok "Firewall: TCP $Port allowed on private networks"
 }
@@ -311,18 +418,36 @@ for ($i = 0; $i -lt 60; $i++) {
   try { Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/auth/status" -UseBasicParsing -TimeoutSec 2 | Out-Null; $up = $true; break } catch { Start-Sleep -Seconds 1 }
 }
 if (-not $up) {
-  $log = Join-Path $DataDir 'lapios.log'
+  $log = Join-Path $DataDir 'kanos.log'
   if (Test-Path $log) { Get-Content $log -Tail 40 }
-  Die 'LapiOS did not start. Details: lapios logs'
+  Die 'KanOS did not start. Details: kanos logs'
 }
 $script:Rollback = $false
 if (Test-Path $PrevDir) { Remove-Item $PrevDir -Recurse -Force -ErrorAction SilentlyContinue }
 Ok 'The web interface is responding'
 
+# The new one runs: what is left of the former name goes
+if ($Old -or (Test-Path $OldAppDir)) {
+  Step 'Finishing the change of name'
+  try {
+    foreach ($t in $OldTask, 'LapiOS-Update') { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }
+    Remove-NetFirewallRule -Name 'LapiOS' -ErrorAction SilentlyContinue
+    Remove-NetFirewallRule -DisplayName 'LapiOS' -ErrorAction SilentlyContinue
+    Get-NetFirewallRule -DisplayName 'LapiOS app: *' -ErrorAction SilentlyContinue | ForEach-Object {
+      Set-NetFirewallRule -Name $_.Name -NewDisplayName ($_.DisplayName -replace '^LapiOS', 'KanOS')
+    }
+    Set-MachinePath $null $OldAppDir
+    Copy-Item (Join-Path $AppDir 'kanos.cmd') (Join-Path $AppDir 'lapios.cmd') -Force  # the old command keeps working
+    Remove-Item -LiteralPath (Join-Path $DataDir 'config.json.before-kanos') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $OldAppDir -Recurse -Force
+    Ok 'Done'
+  } catch { Warn "Something could not be renamed (KanOS runs): $($_.Exception.Message)" }
+}
+
 if ($env:SKIP_SELFTEST -ne '1' -and (-not $Quick -or $env:SELFTEST -eq '1')) {
   Step 'Self-test (on an isolated test instance; your settings are not touched)'
   & $VPy (Join-Path $AppDir 'tests\selftest.py')
-  if ($LASTEXITCODE -eq 0) { Ok 'All tests passed' } else { Warn 'Some tests failed - LapiOS still runs. Run again later: lapios selftest' }
+  if ($LASTEXITCODE -eq 0) { Ok 'All tests passed' } else { Warn 'Some tests failed - KanOS still runs. Run again later: kanos selftest' }
 }
 
 # Docker Desktop: installed for all users (Program Files) or for one user (AppData of any profile)
@@ -344,10 +469,10 @@ if (-not $ip) { $ip = ($ips | Select-Object -First 1).IPAddress }
 if (-not $ip) { $ip = $env:COMPUTERNAME }
 $url = if ($Port -eq 80) { "http://$ip" } else { "http://${ip}:$Port" }
 Write-Host ''
-Write-Host ' * LapiOS is running!' -ForegroundColor Green
+Write-Host ' * KanOS is running!' -ForegroundColor Green
 Write-Host ''
 Write-Host "    Open in a browser: $url"
-Write-Host '    lapios status           status and address'
-Write-Host '    lapios reset-password   forgotten password'
-Write-Host '    lapios help             more commands'
+Write-Host '    kanos status           status and address'
+Write-Host '    kanos reset-password   forgotten password'
+Write-Host '    kanos help             more commands'
 Write-Host ''

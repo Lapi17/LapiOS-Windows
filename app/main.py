@@ -1,4 +1,4 @@
-"""LapiOS - web-based management interface for home servers (Linux and Windows)."""
+"""KanOS - web-based management interface for home servers (Linux and Windows)."""
 import mimetypes
 import os
 import re
@@ -11,22 +11,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def _windows_service_setup():
     """Windows: the scheduled task cannot pass environment variables - the installer writes them into
-    lapios-service.json; pythonw.exe has no console, so the output goes to a log file in the data folder."""
+    kanos-service.json; pythonw.exe has no console, so the output goes to a log file in the data folder."""
     if os.name != "nt":
         return
     import json
-    conf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lapios-service.json")
+    conf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kanos-service.json")
     try:
         with open(conf, encoding="utf-8") as f:
             for k, v in json.load(f).items():
-                if k in ("LAPIOS_PORT", "LAPIOS_DATA", "LAPIOS_HOST"):
+                if k in ("KANOS_PORT", "KANOS_DATA", "KANOS_HOST"):
                     os.environ.setdefault(k, str(v))
     except (OSError, ValueError):
         pass
     if sys.stdout is None or sys.stderr is None:
-        data = os.environ.get("LAPIOS_DATA") or os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "LapiOS")
+        data = os.environ.get("KANOS_DATA") or os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "KanOS")
         os.makedirs(data, exist_ok=True)
-        log = os.path.join(data, "lapios.log")
+        log = os.path.join(data, "kanos.log")
         try:
             if os.path.getsize(log) > 5 * 1024 * 1024:
                 os.replace(log, log + ".1")
@@ -72,13 +72,13 @@ async def lifespan(_app):
     if not core.SELFTEST:
         admin.alert_worker.start()
         backup.scheduler.start()
-        core.events.add("info", "LapiOS started", "Version: %s" % core.VERSION, "system")
+        core.events.add("info", "KanOS started", "Version: %s" % core.VERSION, "system")
     yield
     sysinfo.collector.save_history()
     sysinfo.pinger.save_history()
 
 
-app = FastAPI(title="LapiOS", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(title="KanOS", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
 PUBLIC = {("GET", "/api/auth/status"), ("POST", "/api/auth/login"), ("POST", "/api/auth/setup"),
           ("GET", "/api/settings/wallpaper"), ("GET", "/api/settings/logo")}
@@ -94,7 +94,7 @@ USER_DENY = {"/api/files/chmod"}
 # Critical (system-level) operations: only after a password confirmation with a new password (428 → the interface prompts for the password)
 ELEVATED = [(m, re.compile(p)) for m, p in (
     ("POST PUT DELETE", r"^/api/users(/[^/]+)?$"),
-    ("PUT", r"^/api/system/lapios-update/upload$"), ("POST", r"^/api/system/lapios-update/run$"),
+    ("PUT", r"^/api/system/kanos-update/upload$"), ("POST", r"^/api/system/kanos-update/run$"),
     ("POST", r"^/api/system/github-update/run$"),
     ("PUT", r"^/api/system/cron$"),
     ("POST", r"^/api/firewall/(disable|rules/delete)$"),
@@ -109,7 +109,7 @@ ELEVATED = [(m, re.compile(p)) for m, p in (
 # Linux-only features (disks and mounts, Samba, drive pools, cloud mounts, UFW, systemd services, package
 # updates, crontab, hostname / time zone, chmod/chown, self-update from the web UI): on Windows they answer 501
 WINDOWS_UNSUPPORTED = ("/api/storage/", "/api/cloud", "/api/firewall", "/api/services", "/api/system/cron",
-                       "/api/system/updates", "/api/system/lapios-update", "/api/system/hostname", "/api/system/timezone",
+                       "/api/system/updates", "/api/system/kanos-update", "/api/system/hostname", "/api/system/timezone",
                        "/api/system/time", "/api/files/chmod", "/api/logs")
 NO_GZIP = ("/api/files/raw", "/api/files/zip", "/api/net/speedtest", "/api/settings/wallpaper", "/s/",
            "/api/backups/download", "/api/terminal")
@@ -195,7 +195,7 @@ class Guard:
                     scope["state"] = state
                 state["user"] = user
                 if core.IS_WINDOWS and path.startswith(WINDOWS_UNSUPPORTED):  # after authentication: no hints to strangers
-                    return await self._deny(scope, receive, send, 501, "Not available in LapiOS for Windows.")
+                    return await self._deny(scope, receive, send, 501, "Not available in KanOS for Windows.")
 
         if scope["type"] == "websocket":
             return await self.inner(scope, receive, send)
@@ -269,9 +269,9 @@ asgi = Guard(app)
 
 def main():
     import uvicorn
-    host = os.environ.get("LAPIOS_HOST", "0.0.0.0")
-    port = int(os.environ.get("LAPIOS_PORT", "80"))
-    print("LapiOS %s starting: http://%s:%d" % (core.VERSION, sysinfo.primary_ip(), port), flush=True)
+    host = os.environ.get("KANOS_HOST", "0.0.0.0")
+    port = int(os.environ.get("KANOS_PORT", "80"))
+    print("KanOS %s starting: http://%s:%d" % (core.VERSION, sysinfo.primary_ip(), port), flush=True)
     uvicorn.run(asgi, host=host, port=port, log_level="warning", access_log=False, ws_ping_interval=20,
                 ws_ping_timeout=30, timeout_keep_alive=30)
 

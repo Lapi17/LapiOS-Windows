@@ -89,7 +89,7 @@ def wait_for_engine(job, timeout=240):
         if engine_running():
             job.log("Docker is running.")
             return
-    raise RuntimeError("Docker Desktop did not start in time. Open it on the computer running LapiOS and check its message.")
+    raise RuntimeError("Docker Desktop did not start in time. Open it on the computer running KanOS and check its message.")
 
 
 def check_id(cid):
@@ -198,7 +198,7 @@ def docker_status():
 @router.post("/api/docker/install")
 def docker_install():
     if not core.IS_LINUX:
-        core.fail("Install Docker Desktop from docker.com on the computer running LapiOS.")
+        core.fail("Install Docker Desktop from docker.com on the computer running KanOS.")
     script = ("set -e; if command -v curl >/dev/null; then curl -fsSL https://get.docker.com -o /tmp/get-docker.sh; "
               "else wget -qO /tmp/get-docker.sh https://get.docker.com; fi; sh /tmp/get-docker.sh; "
               "systemctl enable --now docker; rm -f /tmp/get-docker.sh; docker --version; docker compose version")
@@ -511,8 +511,11 @@ def find_compose(d):
     return None
 
 
+OLD_META = tuple(n + ".json" for n in core.OLD_NAMES + ("homepanel",))  # written under the former names
+
+
 def read_meta(d):
-    for fn in ("lapios.json", "homepanel.json"):  # homepanel.json may have remained from version 1.x
+    for fn in ("kanos.json",) + OLD_META:
         try:
             with open(os.path.join(d, fn), encoding="utf-8") as f:
                 return json.load(f)
@@ -522,11 +525,11 @@ def read_meta(d):
 
 
 def write_meta(d, meta):
-    with open(os.path.join(d, "lapios.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(d, "kanos.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
-    old = os.path.join(d, "homepanel.json")
-    if os.path.exists(old):
-        os.remove(old)
+    for fn in OLD_META:
+        if os.path.exists(os.path.join(d, fn)):
+            os.remove(os.path.join(d, fn))
 
 
 def _external_projects(conts):
@@ -553,9 +556,9 @@ def _external_projects(conts):
 
 
 def _own_files(d):
-    """Does the stack folder hold more than LapiOS puts there (build recipe, env files, folders of an application
+    """Does the stack folder hold more than KanOS puts there (build recipe, env files, folders of an application
     installed before 1.5.0)? Then the relative paths of its compose file mean this folder."""
-    known = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "lapios.json", ".env"}
+    known = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "kanos.json", ".env"} | set(OLD_META)
     return any(n not in known and not re.search(r"\.(bak|tmp|part)$", n) for n in os.listdir(d))
 
 
@@ -568,7 +571,7 @@ def stack_command(name):
     f = find_compose(d)
     if f:
         if core.IS_WINDOWS and not _own_files(d):
-            # Relative folders (./data) must not land in the protected LapiOS folder: the containers work with the
+            # Relative folders (./data) must not land in the protected KanOS folder: the containers work with the
             # rights of the user running Docker Desktop, who has no access there
             root = core.config.settings.get("data_root") or core.DEFAULT_SETTINGS["data_root"]
             work = os.path.join(os.path.normpath(root), "AppData", name)
@@ -765,7 +768,7 @@ def stack_put_compose(name: str, data: dict = Body(...)):
     d = stack_dir(name)
     f = find_compose(d)
     if not f:
-        core.fail("Only applications created in LapiOS can be edited.", 404)
+        core.fail("Only applications created in KanOS can be edited.", 404)
     content = data.get("content") or ""
     _validate_compose(content, d)
     shutil.copy2(f, f + ".bak")
@@ -954,7 +957,7 @@ TRUSTED_PUBLISHERS = {
 PUBLISHER_LABELS = {"official": "Official", "linuxserver": "LinuxServer.io", "docker": "Docker Official",
                     "community": "Community", "built": "Local build"}
 BUILDS_DIR = os.path.join(core.APP_DIR, "builds")
-LOCAL_IMAGE = "lapios-local/"  # LapiOS images built on the server have the prefix image-
+LOCAL_IMAGE = "kanos-local/"  # KanOS images built on the server have the prefix image-
 
 
 def build_dir(app):

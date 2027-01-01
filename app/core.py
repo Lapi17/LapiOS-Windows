@@ -1,4 +1,4 @@
-"""LapiOS - common foundations: configuration, users, authentication (2FA), events, background jobs."""
+"""KanOS - common foundations: configuration, users, authentication (2FA), events, background jobs."""
 import base64
 import collections
 import copy
@@ -18,8 +18,10 @@ import uuid
 
 from fastapi import HTTPException
 
-VERSION = "1.5.6"
-PRODUCT = "LapiOS"
+VERSION = "1.6.0"
+PRODUCT = "KanOS"
+# Former names of the project: folders, files and archives made under them are still recognised
+OLD_NAMES = ("lapios", "novaos")
 IS_LINUX = sys.platform.startswith("linux")
 IS_WINDOWS = os.name == "nt"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Windows: no console window flashes for helper commands
@@ -27,13 +29,13 @@ PLATFORM = "windows" if IS_WINDOWS else ("linux" if IS_LINUX else sys.platform)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.environ.get("LAPIOS_DATA") or (
-    os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "LapiOS") if IS_WINDOWS else "/var/lib/lapios")
+DATA_DIR = os.environ.get("KANOS_DATA") or (
+    os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "KanOS") if IS_WINDOWS else "/var/lib/kanos")
 APPS_DIR = os.path.join(DATA_DIR, "apps")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 SESSION_COOKIE = "lapi_session"
 CSRF_HEADER = "x-lapi"
-SELFTEST = os.environ.get("LAPIOS_SELFTEST") == "1"
+SELFTEST = os.environ.get("KANOS_SELFTEST") == "1"
 
 os.makedirs(APPS_DIR, exist_ok=True)
 
@@ -336,15 +338,15 @@ def atomic_write_json(path, data, mode=0o600):
 
 DEFAULT_SETTINGS = {
     "accent": "#7c5cff",
-    "brand_name": "",  # name in the top left corner and on the login page (empty: LapiOS)
+    "brand_name": "",  # name in the top left corner and on the login page (empty: KanOS)
     "brand_logo": "",  # "custom:<time>" when an own logo is uploaded
     "wallpaper": "aurora",
-    "data_root": "C:/LapiOS-Data" if IS_WINDOWS else "/DATA",  # compose host paths: forward slashes
+    "data_root": "C:/KanOS-Data" if IS_WINDOWS else "/DATA",  # compose host paths: forward slashes
     "language": "en",
     "quick_links": [],
     "tile_order": [],
     "file_bookmarks": (["/", (os.environ.get("SystemDrive") or "C:") + "/", (os.environ.get("PUBLIC") or "C:\\Users\\Public").replace("\\", "/"),
-                        "C:/LapiOS-Data"] if IS_WINDOWS else ["/", "/home", "/DATA", "/media", "/mnt"]),
+                        "C:/KanOS-Data"] if IS_WINDOWS else ["/", "/home", "/DATA", "/media", "/mnt"]),
     "show_hidden": False,
     "ping_target": "8.8.8.8",
     "alerts": {
@@ -388,6 +390,11 @@ class Config:
                     settings[key].setdefault(k, v)
         for key in ("samba_shares", "share_links", "backups"):
             data.setdefault(key, [])
+        for b in data["backups"]:  # the setting had the former name of the project in it
+            for old in OLD_NAMES:
+                if "include_" + old in b:
+                    val = b.pop("include_" + old)
+                    b.setdefault("include_kanos", val)
         data.setdefault("state", {})
         self.data = data
         self.save()

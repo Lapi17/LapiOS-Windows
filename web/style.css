@@ -524,7 +524,7 @@ table.table { width: 100%; border-collapse: collapse; }
   .modal, .ctx-menu, .pop { background: #181d2c; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
-/* ------------------------------------------------------------ LapiOS logo (animated) */
+/* ------------------------------------------------------------ KanOS logo (animated) */
 .lg-defs { position: absolute; width: 0; height: 0; }
 .lg-s1 { stop-color: var(--accent); }
 .lg-s2 { stop-color: #22d3ee; }
@@ -532,7 +532,7 @@ table.table { width: 100%; border-collapse: collapse; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 20px rgba(var(--accent-rgb), 0.3); }
 .logo-mark::before { content: ""; position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(circle, rgba(var(--accent-rgb), 0.5), transparent 65%);
   z-index: -1; animation: lg-halo 4.5s ease-in-out infinite; }
-.logo-mark svg.lapi-logo { width: 84%; height: 84%; stroke: none; overflow: visible; animation: lg-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.logo-mark svg.kan-logo { width: 84%; height: 84%; stroke: none; overflow: visible; animation: lg-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .lg-f { fill: url(#lg-grad); stroke: rgba(255, 255, 255, 0.28); stroke-width: 0.5; stroke-linejoin: round; opacity: var(--o); animation: lg-facet 6s ease-in-out var(--d) infinite; }
 .lg-table { fill: rgba(9, 13, 26, 0.62); stroke: rgba(255, 255, 255, 0.42); stroke-width: 0.7; stroke-linejoin: round; }
 .lg-l { fill: none; stroke: #fff; stroke-width: 3.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: lg-draw 1s cubic-bezier(0.6, 0, 0.2, 1) 0.25s both; }
@@ -542,7 +542,7 @@ table.table { width: 100%; border-collapse: collapse; }
 @keyframes lg-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 @keyframes lg-star { 0%, 62%, 100% { transform: scale(0) rotate(0); } 72% { transform: scale(1.15) rotate(45deg); } 84% { transform: scale(0) rotate(90deg); } }
 @keyframes lg-halo { 0%, 100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 0.85; transform: scale(1.08); } }
-@media (prefers-reduced-motion: reduce) { .logo-mark::before, .logo-mark svg.lapi-logo, .lg-f, .lg-l, .lg-star { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .logo-mark::before, .logo-mark svg.kan-logo, .lg-f, .lg-l, .lg-star { animation: none; } }
 
 /* ------------------------------------------------------------ mobile: keep dialog buttons above the browser toolbar */
 .modal-bg { height: 100dvh; padding-bottom: max(20px, env(safe-area-inset-bottom)); }

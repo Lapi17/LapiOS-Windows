@@ -1,4 +1,4 @@
-/* LapiOS – Overview (Home): applications and the four resource cards */
+/* KanOS – Overview (Home): applications and the four resource cards */
 'use strict';
 
 const C = { c1: '#7c5cff', c2: '#22d3ee', c3: '#f472b6', c4: '#facc15', c5: '#34d399', c6: '#fb923c' };

@@ -30,7 +30,9 @@ PROTECTED = {"/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib32", "/
              "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/usr", "/var", "/mnt", "/media", "/tmp",
              "/usr/bin", "/usr/lib", "/usr/sbin", "/usr/local", "/var/lib", "/var/log", "/DATA",
              os.path.normpath(core.DATA_DIR), os.path.normpath(core.BASE_DIR)}
-TRASH_NAME = ".lapios-trash"
+TRASH_NAME = ".kanos-trash"
+BACKUP_NAMES = ("kanos-",) + tuple(n + "-" for n in core.OLD_NAMES)  # archives of the backup module
+TRASH_NAMES = (TRASH_NAME,) + tuple(".%s-trash" % n for n in core.OLD_NAMES)  # trash made under the former names
 
 
 def _win_env(name, default):
@@ -38,7 +40,7 @@ def _win_env(name, default):
 
 
 # Windows: folders whose modification means control over the machine (system, programs, start-up / AppData,
-# SSH keys) and secrets (registry hives with password hashes, sshd host keys, LapiOS data)
+# SSH keys) and secrets (registry hives with password hashes, sshd host keys, KanOS data)
 WIN_SYSTEM_DIRS = (_win_env("SystemRoot", r"C:\Windows"), _win_env("ProgramFiles", r"C:\Program Files"),
                    _win_env("ProgramFiles(x86)", r"C:\Program Files (x86)"), _win_env("ProgramData", r"C:\ProgramData"),
                    _win_env("SystemDrive", "C:") + "\\Recovery", _win_env("SystemDrive", "C:") + "\\Boot")
@@ -133,7 +135,7 @@ SECRET_DIRS = ("/root", "/etc/ssh", "/etc/sudoers.d")
 
 
 def is_secret_path(path):
-    """Passwords, keys and LapiOS's own data (accounts, sessions, tokens): even reading them needs confirmation."""
+    """Passwords, keys and KanOS's own data (accounts, sessions, tokens): even reading them needs confirmation."""
     if core.IS_WINDOWS:
         data = os.path.realpath(core.DATA_DIR)
         for p in {os.path.normpath(path), os.path.realpath(path)}:
@@ -146,9 +148,9 @@ def is_secret_path(path):
             if _win_under(p, data) and not _win_under(p, os.path.join(data, "trash")):
                 return True
             base = os.path.basename(p).lower()
-            if base.startswith("lapios-") and ".tar.gz" in base:
+            if base.startswith(BACKUP_NAMES) and ".tar.gz" in base:
                 for b in core.config.data.get("backups") or []:
-                    if b.get("include_lapios") and b.get("dest") and _win_under(os.path.dirname(p), b["dest"]) \
+                    if b.get("include_kanos") and b.get("dest") and _win_under(os.path.dirname(p), b["dest"]) \
                             and os.path.normcase(os.path.dirname(p)) == os.path.normcase(os.path.normpath(b["dest"])):
                         return True
         return False
@@ -164,9 +166,9 @@ def is_secret_path(path):
         if (p == data or p.startswith(data + "/")) and not (p == trash or p.startswith(trash + "/")):
             return True
         base = os.path.basename(p)
-        if base.startswith("lapios-") and ".tar.gz" in base:  # backup archive that contains the LapiOS data
+        if base.startswith(BACKUP_NAMES) and ".tar.gz" in base:  # backup archive that contains the KanOS data
             for b in core.config.data.get("backups") or []:
-                if b.get("include_lapios") and b.get("dest") and os.path.dirname(p) == os.path.normpath(b["dest"]):
+                if b.get("include_kanos") and b.get("dest") and os.path.dirname(p) == os.path.normpath(b["dest"]):
                     return True
     return False
 
@@ -303,7 +305,7 @@ def list_dir(request: Request, path: str = "/"):
     try:
         with os.scandir(path) as it:
             for e in it:
-                if e.name == TRASH_NAME:
+                if e.name in TRASH_NAMES:
                     continue
                 try:
                     items.append(entry_info(e.path, e.name))
@@ -446,7 +448,7 @@ def zip_stream(paths, confine=False):
             base = os.path.dirname(p.rstrip("/")) or "/"
             if os.path.isdir(p):
                 for root, dirs, files in core.walk(p):
-                    dirs[:] = [d for d in dirs if d != TRASH_NAME]
+                    dirs[:] = [d for d in dirs if d not in TRASH_NAMES]
                     rel_root = os.path.relpath(root, base).replace(os.sep, "/")
                     if not files and not dirs:
                         zf.writestr(zipfile.ZipInfo(rel_root + "/"), b"")
@@ -673,7 +675,7 @@ def trash_dirs():
     for d in sysinfo.disks_summary():
         roots.add(d["mountpoint"])
     for r in sorted(roots):
-        out.append(os.path.join(r, TRASH_NAME))
+        out += [os.path.join(r, n) for n in TRASH_NAMES]
     seen, res = set(), []
     for d in out:
         if os.path.isdir(d) and os.path.realpath(d) not in seen:
@@ -684,7 +686,7 @@ def trash_dirs():
 
 def _in_trash(path):
     rp = os.path.realpath(path)
-    return any(_within(rp, d) for d in [_main_trash()] + [os.path.join(_mount_root(path), TRASH_NAME)])
+    return any(_within(rp, d) for d in [_main_trash()] + [os.path.join(_mount_root(path), n) for n in TRASH_NAMES])
 
 
 def move_to_trash(path, user):
@@ -1099,7 +1101,7 @@ def _extract_external(job, build, archive, dest):
     """7z/unrar: these programs can follow symbolic links within an archive, allowing a malicious archive root to
     write anywhere. Therefore, we extract it into an empty temporary directory as a user without permissions
     (nobody), then inspect the contents, and only then place it in the target directory."""
-    work = tempfile.mkdtemp(prefix=".lapios-extract-", dir=_extract_base(dest))
+    work = tempfile.mkdtemp(prefix=".kanos-extract-", dir=_extract_base(dest))
     try:
         out = os.path.join(work, "out")
         os.makedirs(out)
@@ -1234,7 +1236,7 @@ def compress(request: Request, data: dict = Body(...)):
                     items = []
                     if os.path.isdir(p):
                         for root, dirs, files in core.walk(p):
-                            dirs[:] = [d for d in dirs if d != TRASH_NAME]
+                            dirs[:] = [d for d in dirs if d not in TRASH_NAMES]
                             if not dirs and not files:
                                 zf.writestr(os.path.relpath(root, base).replace(os.sep, "/") + "/", b"")
                             items += [os.path.join(root, f) for f in files]
@@ -1282,7 +1284,7 @@ def search(request: Request, path: str, q: str):
     results, deadline, truncated = [], time.time() + 15, False
     skip = {"/proc", "/sys", "/dev", "/run"}
     for cur, dirs, files in core.walk(root):
-        dirs[:] = [d for d in dirs if os.path.join(cur, d) not in skip and d != TRASH_NAME]
+        dirs[:] = [d for d in dirs if os.path.join(cur, d) not in skip and d not in TRASH_NAMES]
         for n in dirs + files:
             if needle in n.casefold():
                 try:
@@ -1501,7 +1503,7 @@ color:#e7eaf3;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 h1{{font-size:19px;margin:12px 0 4px;word-break:break-word}}p{{color:#8b93a7;margin:4px 0}}
 a.b{{display:inline-block;margin-top:20px;background:#7c5cff;color:#fff;text-decoration:none;padding:11px 26px;border-radius:10px;font-weight:600}}
 .i{{width:56px;height:56px;border-radius:14px;margin:0 auto;display:grid;place-items:center;background:rgba(124,92,255,.18);font-size:28px}}
-small{{display:block;margin-top:22px;color:#5d6577}}</style></head><body><div class="c">{body}<small>Megosztva LapiOS-szel</small></div></body></html>"""
+small{{display:block;margin-top:22px;color:#5d6577}}</style></head><body><div class="c">{body}<small>Megosztva KanOS-szal</small></div></body></html>"""
 
 
 @router.get("/s/{token}")

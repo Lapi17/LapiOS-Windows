@@ -1,10 +1,10 @@
-"""Update from the GitHub releases with one click (Linux: LapiOS-Linux, Windows: LapiOS-Windows).
+"""Update from the GitHub releases with one click (Linux: KanOS-Linux, Windows: KanOS-Windows).
 
 The latest release is read from the GitHub API. Before anything is run, the package must carry a valid Ed25519
 signature made with the project's release key (the private key never goes to GitHub, so a taken-over GitHub account
 cannot ship a working update), and it must be newer than the running version. The installer then runs in
-quick-update mode outside the LapiOS service (Linux: a transient systemd unit, Windows: a one-off SYSTEM task), so it
-survives the restart of LapiOS.
+quick-update mode outside the KanOS service (Linux: a transient systemd unit, Windows: a one-off SYSTEM task), so it
+survives the restart of KanOS.
 """
 import json
 import os
@@ -23,19 +23,20 @@ import core
 
 router = APIRouter()
 
-REPO = "Lapi17/LapiOS-Windows" if core.IS_WINDOWS else "Lapi17/LapiOS-Linux"
-API_LATEST = "https://api.github.com/repos/%s/releases/latest" % REPO
+# The second one is the address of the repository before the project was renamed
+REPOS = ("Lapi17/KanOS-Windows", "Lapi17/LapiOS-Windows") if core.IS_WINDOWS else ("Lapi17/KanOS-Linux", "Lapi17/LapiOS-Linux")
+API_LATEST = "https://api.github.com/repos/%s/releases/latest"
 # Public half of the release signing key (Ed25519, raw 32 bytes)
 RELEASE_PUBLIC_KEY = "52a614b43ebb128caeb994fb721d162e269fc78e36167a5baff91d17fc17cb15"
 ALLOWED_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 MAX_SIZE = 50 * 1024 * 1024
 UPDATE_DIR = os.path.join(core.DATA_DIR, "update")
 LOG = os.path.join(UPDATE_DIR, "last.log")
-TASK = "LapiOS-Update"
+TASK = "KanOS-Update"
 
 
 def asset_name(version):
-    return ("LapiOS-Windows-%s.zip" if core.IS_WINDOWS else "lapios-installer-%s.sh") % version
+    return ("KanOS-Windows-%s.zip" if core.IS_WINDOWS else "kanos-installer-%s.sh") % version
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 _cache = {"t": 0.0, "data": None}
@@ -56,7 +57,7 @@ def _get(url, limit, accept="application/octet-stream"):
     host = urllib.request.urlparse(url).hostname or ""
     if not url.startswith("https://") or not (host == "api.github.com" or host in ALLOWED_HOSTS):
         core.fail("Unexpected download address: %s" % host)
-    req = urllib.request.Request(url, headers={"User-Agent": "LapiOS-Windows-updater", "Accept": accept})
+    req = urllib.request.Request(url, headers={"User-Agent": "KanOS-Windows-updater", "Accept": accept})
     with urllib.request.urlopen(req, timeout=60) as r:
         final = urllib.request.urlparse(r.geturl()).hostname or ""
         if final != "api.github.com" and final not in ALLOWED_HOSTS:
@@ -72,7 +73,13 @@ def latest(fresh=False):
         if not fresh and _cache["data"] and time.time() - _cache["t"] < 600:
             return _cache["data"]
     try:
-        rel = json.loads(_get(API_LATEST, 2 * 1024 * 1024, "application/vnd.github+json"))
+        for repo in REPOS:
+            try:
+                rel = json.loads(_get(API_LATEST % repo, 2 * 1024 * 1024, "application/vnd.github+json"))
+                break
+            except urllib.error.HTTPError as e:
+                if e.code != 404 or repo == REPOS[-1]:
+                    raise
     except urllib.error.HTTPError as e:
         if e.code == 404:
             core.fail("No release has been published on GitHub yet.", 404)
@@ -96,17 +103,17 @@ def verify(data, sig):
         from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError:
-        core.fail("The signature cannot be checked (missing package: cryptography) - reinstall LapiOS.")
+        core.fail("The signature cannot be checked (missing package: cryptography) - reinstall KanOS.")
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(RELEASE_PUBLIC_KEY)).verify(sig, data)
     except (InvalidSignature, ValueError):
-        core.fail("The update package is not signed with the LapiOS release key - it was not installed.")
+        core.fail("The update package is not signed with the KanOS release key - it was not installed.")
 
 
 def _extract(data, version):
     """The package into UPDATE_DIR/pkg (only SYSTEM and Administrators can write there), every path checked."""
     import io
-    top = "LapiOS-Windows-%s/" % version
+    top = "KanOS-Windows-%s/" % version
     dest = os.path.join(UPDATE_DIR, "pkg")
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest)
@@ -170,7 +177,7 @@ def _task_xml(runner):
     args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s"' % runner
     return """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>LapiOS update</Description></RegistrationInfo>
+  <RegistrationInfo><Description>KanOS update</Description></RegistrationInfo>
   <Triggers />
   <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings>
@@ -197,7 +204,7 @@ def _run_windows(pkg, version):
     if code != 0:
         core.fail("The update task could not be created: %s" % (err or out).strip()[:300])
     core.config.set_state("github_update", {"from": core.VERSION, "to": version, "started": time.time()})
-    core.events.add("info", "LapiOS update started", "%s -> %s" % (core.VERSION, version), "system")
+    core.events.add("info", "KanOS update started", "%s -> %s" % (core.VERSION, version), "system")
     code, out, err = core.run(["schtasks", "/Run", "/TN", TASK], timeout=30)
     if code != 0:
         core.fail("The update could not be started: %s" % (err or out).strip()[:300])
@@ -213,9 +220,9 @@ def _run_linux(data, version):
         f.write(data)
     os.replace(tmp, path)
     core.config.set_state("github_update", {"from": core.VERSION, "to": version, "started": time.time()})
-    core.events.add("info", "LapiOS update started", "%s -> %s" % (core.VERSION, version), "system")
-    unit = "lapios-update-%d" % int(time.time())
-    code, out, err = core.run(["systemd-run", "--unit", unit, "--collect", "--description", "LapiOS update",
+    core.events.add("info", "KanOS update started", "%s -> %s" % (core.VERSION, version), "system")
+    unit = "kanos-update-%d" % int(time.time())
+    code, out, err = core.run(["systemd-run", "--unit", unit, "--collect", "--description", "KanOS update",
                                "--setenv=INSTALL_DOCKER=0", "--setenv=SKIP_SELFTEST=1",
                                "/bin/bash", "-c", "bash %s > %s 2>&1" % (path, LOG)], timeout=30)
     if code != 0:

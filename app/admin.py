@@ -20,7 +20,7 @@ import sysinfo
 router = APIRouter(route_class=core._path_route_class())
 
 UNIT_RE = re.compile(r"^[A-Za-z0-9@._:\\-]+\.service$")
-SELF_UNIT = os.environ.get("LAPIOS_UNIT", "lapios.service")
+SELF_UNIT = os.environ.get("KANOS_UNIT", "kanos.service")
 
 
 # background jobs
@@ -78,7 +78,7 @@ def service_action(name: str, data: dict = Body(...)):
     if action not in ("start", "stop", "restart", "reload", "enable", "disable"):
         core.fail("Unknown operation.")
     if name == SELF_UNIT and action in ("stop", "disable"):
-        core.fail("LapiOS cannot be shut down from here.")
+        core.fail("KanOS cannot be shut down from here.")
     if name == SELF_UNIT and action == "restart":
         threading.Thread(target=lambda: (time.sleep(1), core.run(["systemctl", "restart", name])),
                          daemon=True).start()
@@ -251,7 +251,7 @@ def start_upgrade(title="System Update", auto_reboot=False):
             if auto_reboot:
                 job.log("Restart required – the machine will restart in 1 minute.")
                 core.events.add("warn", "Automatic restart", "After the system update, the machine will restart.", "system")
-                core.run(["shutdown", "-r", "+1", "LapiOS: automatic restart after update"], timeout=15)
+                core.run(["shutdown", "-r", "+1", "KanOS: automatic restart after update"], timeout=15)
             else:
                 job.log("Restart is required for updates to take effect.")
                 notify("Restart required", "To apply the system update, restart the device.", "warn",
@@ -289,7 +289,7 @@ def power(data: dict = Body(...)):
     action = data.get("action")
     if action not in ("reboot", "poweroff"):
         core.fail("Unknown operation.")
-    cmd = (["shutdown", "/r" if action == "reboot" else "/s", "/t", "5", "/c", "LapiOS"] if core.IS_WINDOWS
+    cmd = (["shutdown", "/r" if action == "reboot" else "/s", "/t", "5", "/c", "KanOS"] if core.IS_WINDOWS
            else ["systemctl", action])
     threading.Thread(target=lambda: (time.sleep(1.5), core.run(cmd, timeout=30)), daemon=True).start()
     return {"ok": True}
@@ -398,7 +398,7 @@ def settings_put(data: dict = Body(...)):
             import files
             if not re.match(r"^[A-Za-z]:/", p + "/") or "//" in p or any(
                     not files.win_component_ok(c) for c in p[3:].split("/") if c):
-                core.fail("The data folder must be an absolute path (e.g. D:/LapiOS-Data).")
+                core.fail("The data folder must be an absolute path (e.g. D:/KanOS-Data).")
             patch["data_root"] = (p.rstrip("/") if len(p.rstrip("/")) > 2 else p[:2] + "/")
         else:
             if not p.startswith("/") or any(c in p for c in "\"\\\n"):
@@ -623,7 +623,7 @@ def send_notification(title, message, cfg=None):
     host = socket.gethostname()
     text = "[%s] %s\n%s" % (host, title, message)
     typ = a.get("type")
-    headers = {"User-Agent": "LapiOS/%s" % core.VERSION}
+    headers = {"User-Agent": "KanOS/%s" % core.VERSION}
     if typ == "telegram":
         if not a.get("telegram_token") or not a.get("telegram_chat"):
             raise ValueError("Missing Telegram bot token or chat ID.")
@@ -653,7 +653,7 @@ def alerts_test(data: dict = Body(default={})):
     cfg = dict(core.config.settings["alerts"])
     cfg.update({k: v for k, v in (data or {}).items() if k in cfg})
     try:
-        send_notification("Test notification", "LapiOS notifications are working. ✅", cfg)
+        send_notification("Test notification", "KanOS notifications are working. ✅", cfg)
     except Exception as e:
         core.fail("Send failed: %s" % e, 502)
     return {"ok": True}
@@ -762,11 +762,12 @@ class AlertWorker(threading.Thread):
 alert_worker = AlertWorker()
 
 
-# ----------------------------------------------------------------- LapiOS update from the interface
+# ----------------------------------------------------------------- KanOS update from the interface
 
 UPDATE_DIR = os.path.join(core.DATA_DIR, "update")
 UPDATE_LOG = os.path.join(UPDATE_DIR, "last.log")
-INSTALLER_NAME = "lapios-installer.sh"
+INSTALLER_NAME = "kanos-installer.sh"
+INSTALLER_NAMES = (INSTALLER_NAME, "lapios-installer.sh")  # releases also carry the former name
 
 
 def _trusted_user(pw):
@@ -809,7 +810,7 @@ def _trusted_owner(st):
 
 
 def _installer_info(path):
-    """Valid LapiOS installer (version, size, time, owner, SHA-256), otherwise None."""
+    """Valid KanOS installer (version, size, time, owner, SHA-256), otherwise None."""
     try:
         st = os.stat(path)
         if not 10000 < st.st_size < 50 * 1024 * 1024:
@@ -820,9 +821,9 @@ def _installer_info(path):
         with open(path, "rb") as f:
             data = f.read()
         head = data[:600]
-        if not head.startswith(b"#!/usr/bin/env bash") or b"\n__LAPIOS_PAYLOAD_BELOW__\n" not in data:
+        if not head.startswith(b"#!/usr/bin/env bash") or b"\n__KANOS_PAYLOAD_BELOW__\n" not in data:
             return None
-        m = re.search(rb"# LapiOS ([0-9][0-9A-Za-z.\-]*)", head)
+        m = re.search(rb"# KanOS ([0-9][0-9A-Za-z.\-]*)", head)
         return {"path": path, "version": m.group(1).decode() if m else "?", "size": st.st_size, "mtime": st.st_mtime,
                 "owner": owner, "sha256": hashlib.sha256(data).hexdigest()}
     except OSError:
@@ -831,7 +832,9 @@ def _installer_info(path):
 
 def _candidates():
     import glob
-    paths = [os.path.join(UPDATE_DIR, INSTALLER_NAME), "/root/" + INSTALLER_NAME] + sorted(glob.glob("/home/*/" + INSTALLER_NAME))
+    paths = [os.path.join(UPDATE_DIR, INSTALLER_NAME)]
+    for n in INSTALLER_NAMES:
+        paths += ["/root/" + n] + sorted(glob.glob("/home/*/" + n))
     out = []
     for p in paths:
         info = _installer_info(p)
@@ -840,8 +843,8 @@ def _candidates():
     return sorted(out, key=lambda i: -i["mtime"])
 
 
-@router.get("/api/system/lapios-update")
-def lapios_update_status():
+@router.get("/api/system/kanos-update")
+def kanos_update_status():
     log = ""
     try:
         with open(UPDATE_LOG, encoding="utf-8", errors="replace") as f:
@@ -849,12 +852,12 @@ def lapios_update_status():
     except OSError:
         pass
     return {"current": core.VERSION, "candidates": _candidates(), "log": log, "port": current_port(),
-            "last": core.config.state("lapios_update"), "supported": bool(core.which("systemd-run"))}
+            "last": core.config.state("kanos_update"), "supported": bool(core.which("systemd-run"))}
 
 
 def current_port():
     try:
-        return int(os.environ.get("LAPIOS_PORT", "80"))
+        return int(os.environ.get("KANOS_PORT", "80"))
     except ValueError:
         return 80
 
@@ -874,11 +877,11 @@ def _port_arg(data):
         import sysinfo
         if port in sysinfo.listening_ports():
             core.fail("The %d port is already in use on this machine – choose another one, or stop the process using it." % port, 409)
-    return ["--setenv=LAPIOS_PORT=%d" % port]
+    return ["--setenv=KANOS_PORT=%d" % port]
 
 
-@router.put("/api/system/lapios-update/upload")
-async def lapios_update_upload(request: Request):
+@router.put("/api/system/kanos-update/upload")
+async def kanos_update_upload(request: Request):
     os.makedirs(UPDATE_DIR, mode=0o700, exist_ok=True)
     tmp = os.path.join(UPDATE_DIR, INSTALLER_NAME + ".part")
     size = 0
@@ -892,15 +895,15 @@ async def lapios_update_upload(request: Request):
             f.write(chunk)
     if not _installer_info(tmp):
         os.remove(tmp)
-        core.fail("This is not LapiOS installer (lapios-installer.sh).")
+        core.fail("This is not KanOS installer (kanos-installer.sh).")
     final = os.path.join(UPDATE_DIR, INSTALLER_NAME)
     os.replace(tmp, final)
     os.chmod(final, 0o600)
     return _installer_info(final)
 
 
-@router.post("/api/system/lapios-update/run")
-def lapios_update_run(data: dict = Body(...)):
+@router.post("/api/system/kanos-update/run")
+def kanos_update_run(data: dict = Body(...)):
     if not core.IS_LINUX or not core.which("systemd-run"):
         core.fail("Updating requires systemd.")
     path = str(data.get("path") or "")
@@ -915,11 +918,11 @@ def lapios_update_run(data: dict = Body(...)):
     info = _installer_info(run_copy)
     if not info:
         core.fail("Installer verification failed.")
-    core.config.set_state("lapios_update", {"from": core.VERSION, "to": info["version"], "started": time.time()})
-    core.events.add("info", "LapiOS update started", "%s → %s" % (core.VERSION, info["version"]), "system")
-    # runs in a separate systemd unit, so LapiOS restarts do not interrupt it
-    unit = "lapios-update-%d" % int(time.time())
-    code, out, err = core.run(["systemd-run", "--unit", unit, "--collect", "--description", "LapiOS update",
+    core.config.set_state("kanos_update", {"from": core.VERSION, "to": info["version"], "started": time.time()})
+    core.events.add("info", "KanOS update started", "%s → %s" % (core.VERSION, info["version"]), "system")
+    # runs in a separate systemd unit, so KanOS restarts do not interrupt it
+    unit = "kanos-update-%d" % int(time.time())
+    code, out, err = core.run(["systemd-run", "--unit", unit, "--collect", "--description", "KanOS update",
                                "--setenv=INSTALL_DOCKER=0"] + port_env + ["/bin/bash", "-c",
                                "bash %s > %s 2>&1" % (run_copy, UPDATE_LOG)], timeout=30)
     if code != 0:
@@ -987,8 +990,8 @@ def security_checks():
                         "" if not priv else "Only a trusted application should run in privileged mode"))
     except Exception:
         pass
-    host = os.environ.get("LAPIOS_HOST", "0.0.0.0")
-    out.append(("LapiOS contact information", "ok", "Network is in use (%s) – do not forward any ports to it from the router; remote "
+    host = os.environ.get("KANOS_HOST", "0.0.0.0")
+    out.append(("KanOS contact information", "ok", "Network is in use (%s) – do not forward any ports to it from the router; remote "
                 "use VPN for access (Tailscale/WireGuard)" % host))
     return out
 
@@ -1007,7 +1010,7 @@ def _windows_checks(add, st):
     if code == 0 and out.strip():
         public = set(out.split()) == {"0"}
         add("Network profile", "warn" if public else "ok",
-            "public – other devices cannot open LapiOS and the applications" if public else "private or domain network",
+            "public – other devices cannot open KanOS and the applications" if public else "private or domain network",
             "Windows Settings → Network → your connection → Private network" if public else "")
 
 
@@ -1021,11 +1024,11 @@ def diagnostics():
     def add(name, status, detail="", fix=""):
         checks.append({"name": name, "status": status, "detail": detail, "fix": fix})
 
-    add("LapiOS version", "ok", "%s (Python %s)" % (core.VERSION, platform.python_version()))
+    add("KanOS version", "ok", "%s (Python %s)" % (core.VERSION, platform.python_version()))
     if core.IS_LINUX or core.IS_WINDOWS:
         add("Root privileges" if core.IS_LINUX else "Administrator rights", "ok" if core.is_root() else "err",
-            ("the service runs as root" if core.IS_LINUX else "LapiOS runs as SYSTEM") if core.is_root() else "missing – many functions will not work",
-            "" if core.is_root() else ("reinstall LapiOS (it runs as SYSTEM)" if core.IS_WINDOWS else "sudo systemctl restart lapios"))
+            ("the service runs as root" if core.IS_LINUX else "KanOS runs as SYSTEM") if core.is_root() else "missing – many functions will not work",
+            "" if core.is_root() else ("reinstall KanOS (it runs as SYSTEM)" if core.IS_WINDOWS else "sudo systemctl restart kanos"))
     if core.IS_LINUX:
         add("systemd", "ok" if core.which("systemctl") else "warn", "available" if core.which("systemctl") else "not found")
     st = dock.docker_status()

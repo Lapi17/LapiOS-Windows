@@ -2,4 +2,4 @@ __pycache__/
 *.pyc
 venv/
 web/vendor/
-lapios-service.json
+kanos-service.json

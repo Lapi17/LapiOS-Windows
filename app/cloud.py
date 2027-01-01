@@ -1,6 +1,6 @@
 """Mounting cloud storage (Google Drive, OneDrive, Dropbox, WebDAV, SFTP, S3 …) with rclone. Remote storage is
-located in the LapiOS own rclone configuration (DATA_DIR/rclone.conf), each one with its own systemd service
-(lapios-cloud-<name>) connected to the /mnt/cloud/<name> directory. For OAuth-based providers, the `rclone
+located in the KanOS own rclone configuration (DATA_DIR/rclone.conf), each one with its own systemd service
+(kanos-cloud-<name>) connected to the /mnt/cloud/<name> directory. For OAuth-based providers, the `rclone
 authorize` command running on the server performs the login: the browser would end up at 127.0.0.1:53682, which
 the user copies, and we forward it."""
 import base64
@@ -23,9 +23,9 @@ import core
 router = APIRouter()
 
 CONF = os.path.join(core.DATA_DIR, "rclone.conf")
-MOUNT_ROOT = os.environ.get("LAPIOS_CLOUD_ROOT") or "/mnt/cloud"
-CACHE_DIR = "/var/cache/lapios-rclone"
-UNIT_PREFIX = "lapios-cloud-"
+MOUNT_ROOT = os.environ.get("KANOS_CLOUD_ROOT") or "/mnt/cloud"
+CACHE_DIR = "/var/cache/kanos-rclone"
+UNIT_PREFIX = "kanos-cloud-"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^\[?[0-9a-fA-F:]+\]?$")
 AUTH_PORT = 53682
@@ -164,7 +164,7 @@ def _write_unit(name, subpath=""):
     dircache = "5m" if _load()[name].get("type") in POLLING else "1m"
     fusermount = core.which("fusermount3") or core.which("fusermount") or "/bin/fusermount"
     text = """[Unit]
-Description=LapiOS cloud storage: {name}
+Description=KanOS cloud storage: {name}
 After=network-online.target
 Wants=network-online.target
 
@@ -263,7 +263,7 @@ def _create(name, section, subpath=""):
         core.fail("Connection failed: %s" % err)
     if subpath:
         cp = _load()
-        cp[name]["lapios_path"] = subpath  # rclone ignores the unknown key
+        cp[name]["kanos_path"] = subpath  # rclone ignores the unknown key
         _save(cp)
     _write_unit(name, subpath)
     ok = _start(name)
@@ -444,7 +444,7 @@ def cloud_list():
             mounted = os.path.ismount(mp)
             out.append({"name": name, "type": ptype, "label": PROVIDERS.get(ptype, {}).get("label", ptype),
                         "icon": PROVIDERS.get(ptype, {}).get("icon", ""), "mountpoint": mp, "mounted": mounted,
-                        "state": state, "path": cp[name].get("lapios_path", ""),
+                        "state": state, "path": cp[name].get("kanos_path", ""),
                         "error": _last_error(name) if state == "failed" or (state == "active" and not mounted) else ""})
     providers = [{"id": k, "label": v["label"], "icon": v["icon"], "oauth": bool(v.get("oauth")),
                   "fields": [{"key": f[0], "label": f[1], "type": f[2].split(":")[0],
@@ -494,7 +494,7 @@ def cloud_mount(name: str):
     _need_rclone()
     _existing(name)
     if not os.path.exists(_unit_path(name)):
-        _write_unit(name, _load()[name].get("lapios_path", ""))
+        _write_unit(name, _load()[name].get("kanos_path", ""))
     core.run(["systemctl", "reset-failed", _unit(name)], timeout=10)
     if not _start(name):
         core.fail("Mount failed: %s" % (_last_error(name) or "unknown error (see: journalctl -u %s)" % _unit(name)))

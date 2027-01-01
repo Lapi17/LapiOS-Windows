@@ -1,4 +1,4 @@
-/* LapiOS – Storage, Network, Services & Logs, System */
+/* KanOS – Storage, Network, Services & Logs, System */
 'use strict';
 
 /* Storage */
@@ -446,9 +446,9 @@ Pages.network = {
     };
     const SETUP = {
       linux: key => `mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${key}' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
-echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" | sudo tee /etc/sudoers.d/lapios-poweroff && sudo chmod 440 /etc/sudoers.d/lapios-poweroff`,
+echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" | sudo tee /etc/sudoers.d/kanos-poweroff && sudo chmod 440 /etc/sudoers.d/kanos-poweroff`,
       macos: key => `mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${key}' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
-echo "$USER ALL=(root) NOPASSWD: /sbin/shutdown" | sudo tee /etc/sudoers.d/lapios-poweroff && sudo chmod 440 /etc/sudoers.d/lapios-poweroff`,
+echo "$USER ALL=(root) NOPASSWD: /sbin/shutdown" | sudo tee /etc/sudoers.d/kanos-poweroff && sudo chmod 440 /etc/sudoers.d/kanos-poweroff`,
       windows: key => `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0; Set-Service sshd -StartupType Automatic; Start-Service sshd
 Add-Content -Force -Path "$env:ProgramData\\ssh\\administrators_authorized_keys" -Value '${key}'
 icacls.exe "$env:ProgramData\\ssh\\administrators_authorized_keys" /inheritance:r /grant "*S-1-5-32-544:F" /grant "*S-1-5-18:F"`,
@@ -466,14 +466,14 @@ icacls.exe "$env:ProgramData\\ssh\\administrators_authorized_keys" /inheritance:
           <div class="hint">Needed for the on/off state and for shutting down. Give the device a fixed address in the router.</div></div>
         <div class="field"><label>MAC address</label><input class="input mono" name="mac" placeholder="AA:BB:CC:DD:EE:FF"></div>
         <div class="field"><label>Broadcast address (optional)</label><input class="input mono" name="broadcast" placeholder="192.168.0.255"><div class="hint">Empty: sent on every local network.</div></div>
-        <div class="field"><label>Shutting down</label><select class="input" name="method"><option value="none">Not set up (only switching on)</option><option value="ssh">Over SSH with the LapiOS key</option></select></div>
+        <div class="field"><label>Shutting down</label><select class="input" name="method"><option value="none">Not set up (only switching on)</option><option value="ssh">Over SSH with the KanOS key</option></select></div>
         <div data-ssh>
           <div class="row"><div class="field grow"><label>Operating system</label><select class="input" name="os"><option value="windows">Windows</option><option value="linux">Linux</option><option value="macos">macOS</option></select></div>
             <div class="field grow"><label>User on the device</label><input class="input" name="user" placeholder="pl. lapi" autocomplete="off"></div>
             <div class="field" style="width:90px"><label>SSH port</label><input class="input" name="port" type="number" min="1" max="65535"></div></div>
           <div class="field"><label data-hint></label><pre class="pre tiny" data-cmd style="white-space:pre-wrap;word-break:break-all;max-height:160px"></pre>
             <div class="row"><button class="btn sm" type="button" data-copy>${icon('copy', 'sm')} Copy</button>${d ? `<button class="btn sm" type="button" data-test>${icon('check', 'sm')} Test connection</button><button class="btn ghost sm" type="button" data-forget>Forget host key</button>` : ''}</div>
-            <div class="hint">Save first, then test. LapiOS stores no password; only this key can shut the device down.</div></div>
+            <div class="hint">Save first, then test. KanOS stores no password; only this key can shut the device down.</div></div>
         </div></div>`);
       const f = n => $(`[name="${n}"]`, body);
       f('name').value = d ? d.name : '';
@@ -548,7 +548,7 @@ icacls.exe "$env:ProgramData\\ssh\\administrators_authorized_keys" /inheritance:
     box.innerHTML = `${head}<div class="card-b" style="padding-bottom:0">
       <div class="row wrap mb"><span class="badge ${r.active ? 'ok' : 'warn'}">${r.active ? 'Active' : 'Off'}</span>
       ${r.defaults.incoming ? `<span class="small muted">Incoming default: <b>${esc(r.defaults.incoming)}</b> · outgoing: <b>${esc(r.defaults.outgoing)}</b></span>` : ''}</div>
-      <div class="tiny muted mb">Comment: Docker manages its own rules for container ports published, UFW does not restrict them. On startup, SSH (${r.ssh_port}) and the LapiOS port remain open automatically.</div></div>
+      <div class="tiny muted mb">Comment: Docker manages its own rules for container ports published, UFW does not restrict them. On startup, SSH (${r.ssh_port}) and the KanOS port remain open automatically.</div></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Target</th><th>Operation</th><th>Source</th><th>Comment</th><th></th></tr></thead><tbody>
       ${r.rules.map(x => `<tr><td>${x.num}</td><td class="mono small">${esc(x.to)}</td><td><span class="badge ${x.action === 'ALLOW' ? 'ok' : x.action === 'LIMIT' ? 'warn' : 'err'}">${esc(x.action)} ${esc(x.direction)}</span></td>
         <td class="small">${esc(x.from)}</td><td class="small muted">${esc(x.comment)}</td>
@@ -558,7 +558,7 @@ icacls.exe "$env:ProgramData\\ssh\\administrators_authorized_keys" /inheritance:
     const reload = () => this.firewall(box, ctx);
     const on = $('[data-on]', box), off = $('[data-off]', box);
     if (on) on.onclick = async () => {
-      if (!await confirmDlg('Firewall enabled', `Incoming connections are disabled by default, except for those explicitly enabled in the rules. SSH (${r.ssh_port}) and the LapiOS port will remain open.`, { ok: 'Enable' })) return;
+      if (!await confirmDlg('Firewall enabled', `Incoming connections are disabled by default, except for those explicitly enabled in the rules. SSH (${r.ssh_port}) and the KanOS port will remain open.`, { ok: 'Enable' })) return;
       try { await POST('/api/firewall/enable'); toast('Firewall enabled.'); reload(); } catch (e) { toastErr(e); }
     };
     if (off) off.onclick = async () => {
@@ -761,43 +761,43 @@ Pages.system = {
   title: 'System',
   icon: 'cog',
 
-  /* Switching the LapiOS server port: the installer runs with the new port (service, firewall), then we redirect */
+  /* Switching the KanOS server port: the installer runs with the new port (service, firewall), then we redirect */
   async changePort(r) {
     const c = r.candidates.find(x => x.version === r.current) || r.candidates[0];
-    const v = await formDlg('LapiOS port', [{ name: 'port', type: 'number', label: 'New port', value: r.port === 80 ? '' : '80',
+    const v = await formDlg('KanOS port', [{ name: 'port', type: 'number', label: 'New port', value: r.port === 80 ? '' : '80',
       hint: 'For port 80, the port number can be omitted (e.g., http://192.168.1.10).' }],
-    { ok: 'Continue', icon: 'globe', intro: `Jelenleg: <b>${r.port}</b>To switch, LapiOS (${esc(c.version)}) will reinstall with the new port – settings, accounts, and applications will be preserved.` });
+    { ok: 'Continue', icon: 'globe', intro: `Jelenleg: <b>${r.port}</b>To switch, KanOS (${esc(c.version)}) will reinstall with the new port – settings, accounts, and applications will be preserved.` });
     if (!v) return;
     const port = parseInt(v.port, 10);
     if (!(port >= 1 && port <= 65535)) { toast('Invalid port (1–65535).', 'err'); return; }
     if (port === r.port) { toast('Ez a jelenlegi port.', 'warn'); return; }
     const url = `${location.protocol}//${location.hostname}${port === 80 ? '' : ':' + port}/`;
     if (!await confirmDlg('Change port', `New address: ${url}\n\nThe interface will be unavailable for about 1–2 minutes, then you will be redirected to the new address. The old address (${location.host}) will stop working – update your bookmarks. Apps keep running meanwhile.`, { ok: 'Change port' })) return;
-    try { await POST('/api/system/lapios-update/run', { path: c.path, port }); } catch (e) { toastErr(e); return; }
+    try { await POST('/api/system/kanos-update/run', { path: c.path, port }); } catch (e) { toastErr(e); return; }
     const body = h(`<div class="col" style="align-items:center;text-align:center;padding:10px 0">
       <div class="spinner" style="width:34px;height:34px"></div><b data-st>Switching to port ${port}…</b>
       <div class="tiny muted">If it doesn't mount automatically, open: <a href="${esc(url)}">${esc(url)}</a></div></div>`);
-    Modal.open({ title: 'LapiOS port', icon: 'globe', body, dismissable: false, buttons: [] });
+    Modal.open({ title: 'KanOS port', icon: 'globe', body, dismissable: false, buttons: [] });
     // waiting until the old port stops (the installer restarted the service), then we redirect
     const t0 = Date.now();
     while (Date.now() - t0 < 10 * 60000) {
       await new Promise(res => setTimeout(res, 3000));
       try { await fetch('/api/auth/status', { cache: 'no-store' }); } catch (e) { break; }
     }
-    $('[data-st]', body).textContent = 'The LapiOS is restarting on the new port…';
+    $('[data-st]', body).textContent = 'The KanOS is restarting on the new port…';
     await new Promise(res => setTimeout(res, 12000));
     location.href = url;
   },
 
   /* gh: the signed release from GitHub (System > Updates from GitHub), otherwise an uploaded installer */
-  async lapiosUpdate(c, current, gh = false) {
-    const where = gh ? `Source: GitHub release, signed with the LapiOS release key` : `File: ${c.path} (owner: ${c.owner || '?'})\nSHA-256: ${c.sha256 || '?'}`;
-    if (!await confirmDlg('LapiOS update', `Installation: ${c.version} (currently: ${current})\n${where}\n\nThe interface will be unavailable for approximately 1–3 minutes, while applications and containers run uninterrupted. Settings will be preserved.`, { ok: 'Starting update' })) return;
-    try { await (gh ? POST('/api/system/github-update/run') : POST('/api/system/lapios-update/run', { path: c.path })); } catch (e) { toastErr(e); return; }
+  async kanosUpdate(c, current, gh = false) {
+    const where = gh ? `Source: GitHub release, signed with the KanOS release key` : `File: ${c.path} (owner: ${c.owner || '?'})\nSHA-256: ${c.sha256 || '?'}`;
+    if (!await confirmDlg('KanOS update', `Installation: ${c.version} (currently: ${current})\n${where}\n\nThe interface will be unavailable for approximately 1–3 minutes, while applications and containers run uninterrupted. Settings will be preserved.`, { ok: 'Starting update' })) return;
+    try { await (gh ? POST('/api/system/github-update/run') : POST('/api/system/kanos-update/run', { path: c.path })); } catch (e) { toastErr(e); return; }
     const body = h(`<div class="col" style="align-items:center;text-align:center;padding:10px 0">
       <div class="spinner" style="width:34px;height:34px"></div><b data-st>Updating in progress…</b>
-      <div class="tiny muted" data-sub>LapiOS restarting – do not close this window.</div><pre class="pre" data-log hidden style="width:100%;max-height:280px;text-align:left"></pre></div>`);
-    const m = Modal.open({ title: 'LapiOS update', icon: 'rocket', body, dismissable: false, buttons: [{ label: 'Close', value: null }] });
+      <div class="tiny muted" data-sub>KanOS restarting – do not close this window.</div><pre class="pre" data-log hidden style="width:100%;max-height:280px;text-align:left"></pre></div>`);
+    const m = Modal.open({ title: 'KanOS update', icon: 'rocket', body, dismissable: false, buttons: [{ label: 'Close', value: null }] });
     const t0 = Date.now();
     let down = false;
     const finish = async (ok, msg) => {
@@ -805,20 +805,20 @@ Pages.system = {
       $('[data-st]', body).textContent = msg;
       $('[data-st]', body).className = ok ? 'ok-t' : 'err-t';
       try {
-        const r = await GET(gh ? '/api/system/github-update' : '/api/system/lapios-update');
+        const r = await GET(gh ? '/api/system/github-update' : '/api/system/kanos-update');
         const log = $('[data-log]', body);
         log.textContent = r.log.split('\n').slice(-40).join('\n');
         log.hidden = !r.log;
         log.scrollTop = log.scrollHeight;
       } catch (e) { /* */ }
-      $('[data-sub]', body).innerHTML = ok ? 'Reloading the page will load the new version.' : 'Details in the log (System → LapiOS Update).';
+      $('[data-sub]', body).innerHTML = ok ? 'Reloading the page will load the new version.' : 'Details in the log (System → KanOS Update).';
       const top = Modal.top();
       const btn = top && $('.modal-f .btn', top.el);
       if (btn) {
         btn.textContent = ok ? 'Reload' : 'Close';
         btn.classList.add('primary');
         if (ok) btn.onclick = () => location.reload();
-      } else if (ok) toast(`LapiOS updated: ${msg}`, 'ok', 10000);
+      } else if (ok) toast(`KanOS updated: ${msg}`, 'ok', 10000);
     };
     while (true) {
       await new Promise(r => setTimeout(r, 3000));
@@ -828,7 +828,7 @@ Pages.system = {
         const res = await fetch('/api/auth/status', { cache: 'no-store' });
         if (res.ok) st = await res.json();
       } catch (e) { st = null; }
-      if (!st) { down = true; $('[data-sub]', body).textContent = 'LapiOS restarting…'; continue; }
+      if (!st) { down = true; $('[data-sub]', body).textContent = 'KanOS restarting…'; continue; }
       if (st.version !== current || (down && st.version === c.version)) { finish(true, `Ready! New version: ${st.version}`); break; }
       if (Date.now() - t0 > 5 * 60000 && !down) { finish(false, 'The update failed or terminated with an error.'); break; }
     }
@@ -844,18 +844,18 @@ Pages.system = {
           ${info.model ? `<dt>Hardware</dt><dd>${esc(info.model)}</dd>` : ''}
           <dt>Processor</dt><dd>${esc(info.cpu_model)}<br><span class="muted small">${info.cores_physical || '?'} core / ${info.cores_logical} thread${info.cpu_max_mhz ? ` · max. ${(info.cpu_max_mhz / 1000).toFixed(2)} GHz` : ''}</span></dd>
           <dt>Memory</dt><dd>${fmt.bytes(info.mem_total)}</dd><dt>Started</dt><dd>${fmt.date(info.boot_time)}</dd>
-          <dt>LapiOS</dt><dd>${esc(info.version)} (Python ${esc(info.python)})</dd></dl></div></div>
+          <dt>KanOS</dt><dd>${esc(info.version)} (Python ${esc(info.python)})</dd></dl></div></div>
         <div class="card" data-linux><div class="card-h"><h3>${icon('clock')} Time and time zone</h3></div><div class="card-b" id="sy-time"><div class="spinner"></div></div></div>
         <div class="card"><div class="card-h"><h3>${icon('power')} Power management</h3></div><div class="card-b col">
           <button class="btn" id="sy-reboot" style="justify-content:flex-start">${icon('refresh', 'sm')} Restart</button>
           <button class="btn danger" id="sy-off" style="justify-content:flex-start">${icon('power', 'sm')} Stop</button>
-          <button class="btn" id="sy-hp" data-linux style="justify-content:flex-start">${icon('rocket', 'sm')} LapiOS restart</button>
+          <button class="btn" id="sy-hp" data-linux style="justify-content:flex-start">${icon('rocket', 'sm')} KanOS restart</button>
           <div class="tiny muted">After shutdown, the server can only be restarted physically (or via Wake-on-LAN).</div></div></div>
       </div>
       <div class="card mt"><div class="card-h"><h3>${icon('download')} Updates from GitHub</h3>
         <div class="actions"><button class="btn sm" id="gh-check">${icon('refresh', 'sm')} Check now</button></div></div>
         <div class="card-b" id="gh-body"><div class="spinner"></div></div></div>
-      <div class="card mt" data-linux><div class="card-h"><h3>${icon('rocket')} LapiOS update</h3>
+      <div class="card mt" data-linux><div class="card-h"><h3>${icon('rocket')} KanOS update</h3>
         <div class="actions"><button class="btn sm" id="nu-upload">${icon('upload', 'sm')} Upload installer</button></div></div>
         <div class="card-b" id="nu-body"><div class="spinner"></div></div><input type="file" accept=".sh" hidden id="nu-file"></div>
       <div class="card mt"><div class="card-h"><h3>${icon('stethoscope')} Status check</h3><div class="actions"><button class="btn sm" id="dg-run">${icon('refresh', 'sm')} Retry</button></div></div>
@@ -875,8 +875,8 @@ Pages.system = {
     $('#sy-reboot', el).onclick = () => App.power('reboot');
     $('#sy-off', el).onclick = () => App.power('poweroff');
     $('#sy-hp', el).onclick = async () => {
-      if (!await confirmDlg('LapiOS restart', 'The interface will be unavailable for a few seconds.', { ok: 'Restart' })) return;
-      try { await POST('/api/services/lapios.service/action', { action: 'restart' }); toast('Restarting…', 'info'); setTimeout(() => location.reload(), 5000); } catch (e) { toastErr(e); }
+      if (!await confirmDlg('KanOS restart', 'The interface will be unavailable for a few seconds.', { ok: 'Restart' })) return;
+      try { await POST('/api/services/kanos.service/action', { action: 'restart' }); toast('Restarting…', 'info'); setTimeout(() => location.reload(), 5000); } catch (e) { toastErr(e); }
     };
 
     if (!isWindows()) GET('/api/system/time').then(t => {
@@ -917,7 +917,7 @@ Pages.system = {
     const nuLoad = async () => {
       const box = $('#nu-body', el);
       let r;
-      try { r = await GET('/api/system/lapios-update'); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message)}</div>`; return; }
+      try { r = await GET('/api/system/kanos-update'); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message)}</div>`; return; }
       if (!ctx.alive) return;
       box.innerHTML = `<div class="row wrap mb"><span>Installed version: <b>${esc(r.current)}</b></span>
         <span>· Port: <b>${r.port}</b></span>
@@ -927,9 +927,9 @@ Pages.system = {
           ${r.candidates.map((c, i) => `<tr><td class="mono small">${esc(c.path)}<div class="tiny muted" title="SHA-256: ${esc(c.sha256 || '')}">tulajdonos: ${esc(c.owner || '?')} · SHA-256: ${esc((c.sha256 || '').slice(0, 16))}…</div></td><td><b>${esc(c.version)}</b>${c.version === r.current ? ' <span class="badge">installed</span>' : ' <span class="badge accent">new</span>'}</td>
             <td class="small">${fmt.date(c.mtime)}</td><td class="actions"><button class="btn sm ${c.version === r.current ? '' : 'primary'}" data-run="${i}">${icon('rocket', 'sm')} ${c.version === r.current ? 'Reinstall' : 'Update'}</button></td></tr>`).join('')}
           </tbody></table></div>`
-          : '<div class="muted small">No installer found on the server. Please upload the <span class="mono">lapios-installer.sh</span> file using the "Upload Installer" button (or copy to your user\'s own folder).</div>'}
+          : '<div class="muted small">No installer found on the server. Please upload the <span class="mono">kanos-installer.sh</span> file using the "Upload Installer" button (or copy to your user\'s own folder).</div>'}
         ${r.log ? `<details class="mt"><summary class="small" style="cursor:pointer">Last update log</summary><pre class="pre mt" style="max-height:300px">${esc(r.log.split('\n').slice(-80).join('\n'))}</pre></details>` : ''}`;
-      $$('[data-run]', box).forEach(b => { b.onclick = () => this.lapiosUpdate(r.candidates[+b.dataset.run], r.current); });
+      $$('[data-run]', box).forEach(b => { b.onclick = () => this.kanosUpdate(r.candidates[+b.dataset.run], r.current); });
       const pb = $('[data-port]', box);
       if (pb) pb.onclick = () => this.changePort(r);
     };
@@ -946,9 +946,9 @@ Pages.system = {
             <div class="small mb">This version has no signed package yet, so it cannot be installed from here. Try again later, or download the installer from GitHub.</div>`
           : `<div class="row mb"><span class="badge ok">${icon('check', 'sm')} Up to date</span></div>`}
         ${r.notes && r.available ? `<pre class="pre tiny" style="max-height:220px;white-space:pre-wrap">${esc(r.notes)}</pre>` : ''}
-        <div class="hint">Only packages signed with the LapiOS release key are installed. The update replaces the program files; settings, accounts and apps stay.</div>`;
+        <div class="hint">Only packages signed with the KanOS release key are installed. The update replaces the program files; settings, accounts and apps stay.</div>`;
       const go = $('#gh-go', box);
-      if (go) go.onclick = () => this.lapiosUpdate({ version: r.version }, r.current, true);
+      if (go) go.onclick = () => this.kanosUpdate({ version: r.version }, r.current, true);
     };
     ghLoad();
     $('#gh-check', el).onclick = () => ghLoad(true);
@@ -960,7 +960,7 @@ Pages.system = {
       const b = $('#nu-upload', el);
       b.classList.add('loading');
       try {
-        const info = await api('/api/system/lapios-update/upload', { method: 'PUT', body: f, contentType: 'application/octet-stream' });
+        const info = await api('/api/system/kanos-update/upload', { method: 'PUT', body: f, contentType: 'application/octet-stream' });
         toast(`Installer uploaded (${info.version})`);
         nuLoad();
       } catch (err) { toastErr(err); } finally { b.classList.remove('loading'); }

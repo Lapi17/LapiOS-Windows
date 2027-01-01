@@ -933,7 +933,7 @@
       "description": "The simplest remote access: the server will be securely accessible from your phone and laptop from anywhere, without port forwarding. The auth key can be found at login.tailscale.com → Settings → Keys.",
       "fields": [
         {"key": "AUTHKEY", "label": "Tailscale auth kulcs (tskey-auth-…)", "type": "password", "default": "", "min": 10},
-        {"key": "HOSTNAME", "label": "Hostname in the Tailscale network", "type": "text", "default": "lapios"},
+        {"key": "HOSTNAME", "label": "Hostname in the Tailscale network", "type": "text", "default": "kanos"},
         {"key": "DATA", "label": "Status folder", "type": "path", "default": "{{DATA_ROOT}}/AppData/{{NAME}}"}
       ],
       "compose": [
@@ -959,7 +959,7 @@
     },
     {
       "id": "ntfy", "title": "ntfy", "icon": "ntfy", "category": "network",
-      "description": "Custom push notifications server – you can also send LapiOS alerts here (Settings → Notifications, URL: http://SERVER:PORT/tema).",
+      "description": "Custom push notifications server – you can also send KanOS alerts here (Settings → Notifications, URL: http://SERVER:PORT/tema).",
       "web": {"port_field": "PORT"},
       "fields": [
         {"key": "PORT", "label": "Web port", "type": "port", "default": "8075"},
@@ -2721,7 +2721,7 @@
     },
     {
       "id": "grass", "title": "Grass", "icon": "grass", "category": "network",
-      "description": "Grass node (grass.io): Shares a portion of your unused internet bandwidth with the Grass network (for public website data collection), receiving Grass points in return. The official Grass Linux application runs within it, built directly from the grass.io download, and automatically updates on every startup. After installation, open it and sign in with your Grass account (Sign in) – your password will not be stored in LapiOS. The first installation takes 1-3 minutes (building).",
+      "description": "Grass node (grass.io): Shares a portion of your unused internet bandwidth with the Grass network (for public website data collection), receiving Grass points in return. The official Grass Linux application runs within it, built directly from the grass.io download, and automatically updates on every startup. After installation, open it and sign in with your Grass account (Sign in) – your password will not be stored in KanOS. The first installation takes 1-3 minutes (building).",
       "build": "grass",
       "build_source": "files.grass.io (official grass.io Linux installer)",
       "web": {"port_field": "PORT"},
@@ -2732,7 +2732,7 @@
       "compose": [
         "services:",
         "  grass:",
-        "    image: lapios-local/grass:latest",
+        "    image: kanos-local/grass:latest",
         "    build: ./build",
         "    container_name: {{NAME}}",
         "    restart: unless-stopped",

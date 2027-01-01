@@ -1,4 +1,4 @@
-/* LapiOS – shared utilities, icons, API, modal windows, notifications, background jobs */
+/* KanOS – shared utilities, icons, API, modal windows, notifications, background jobs */
 'use strict';
 
 const $ = (sel, el = document) => el.querySelector(sel);

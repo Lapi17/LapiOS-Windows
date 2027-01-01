@@ -189,7 +189,7 @@ async def _windows_session(ws, container, cwd, cols, rows):
     try:
         from winpty import PtyProcess
     except ImportError:
-        await ws.send_text("The terminal needs the pywinpty package - reinstall LapiOS.")
+        await ws.send_text("The terminal needs the pywinpty package - reinstall KanOS.")
         await ws.close()
         return
     if container:

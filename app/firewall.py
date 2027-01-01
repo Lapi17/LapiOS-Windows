@@ -49,9 +49,10 @@ def ufw_active():
 
 # ----------------------------------------------------------------- Windows Defender Firewall
 # Docker Desktop installed for one user has no firewall rule, so the applications would only be reachable on the machine
-# itself. Every published port gets its own rule, on private and domain networks only (like the LapiOS interface).
+# itself. Every published port gets its own rule, on private and domain networks only (like the KanOS interface).
 
-WIN_RULE = "LapiOS app: %s %s"
+WIN_RULE = "KanOS app: %s %s"
+WIN_RULES_OLD = ("LapiOS app: %s %s",)  # rules made under the former name
 _win_lock = threading.Lock()
 
 
@@ -92,7 +93,8 @@ def _win_close(tag):
     with _win_lock:
         ports = _win_rules().get(tag) or []
         for p in ports:
-            core.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + WIN_RULE % (tag, p)], timeout=30)
+            for rule in (WIN_RULE,) + WIN_RULES_OLD:
+                core.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + rule % (tag, p)], timeout=30)
         if ports:
             with core.config.lock:
                 _win_rules().pop(tag, None)
@@ -107,7 +109,7 @@ def _win_sync(project):
         if c["state"] != "running" or (project and c["project"] != project):
             continue
         tag = c["project"] or c["name"]
-        if not tag.startswith(("lapios-selftest", "lapiosselftest")):
+        if not tag.startswith(("kanos-selftest", "kanosselftest")):
             out += _win_open(tag, ["%d/%s" % (p["host"], p["proto"]) for p in c["ports"]
                                    if p["proto"] in ("tcp", "udp") and p.get("public", True)])
     if out:
@@ -125,7 +127,7 @@ def open_app_ports(name, ports):
     for p in ports:
         if not APP_PORT_RE.match(str(p)):
             continue
-        code, o, e = core.run(["ufw", "allow", str(p), "comment", "LapiOS: %s" % name], timeout=30)
+        code, o, e = core.run(["ufw", "allow", str(p), "comment", "KanOS: %s" % name], timeout=30)
         out.append("Firewall: %s open" % p if code == 0 else "Firewall error (%s) : %s" % (p, (e or o).strip()))
     return out
 
@@ -136,8 +138,8 @@ def close_app_ports(name):
     if not ufw_active():
         return []
     code, numbered, _ = core.run(["ufw", "status", "numbered"], timeout=20)
-    tag = "LapiOS: %s" % name
-    nums = sorted((r["num"] for r in parse_status(numbered, "")["rules"] if r["comment"] == tag), reverse=True)
+    tags = tuple("%s: %s" % (n, name) for n in ("KanOS", "LapiOS", "NovaOS"))
+    nums = sorted((r["num"] for r in parse_status(numbered, "")["rules"] if r["comment"] in tags), reverse=True)
     for n in nums:  # Descending order to prevent sequence numbers from skipping
         core.run(["ufw", "--force", "delete", str(n)], timeout=30)
     return ["Firewall: %d rule deleted" % len(nums)] if nums else []
@@ -207,7 +209,7 @@ def sync_ports(project=None):
         if project and proj != project:
             continue
         tag = proj or (cont.get("Names") or ["?"])[0].lstrip("/")
-        if tag.startswith(("lapios-selftest", "lapiosselftest")):
+        if tag.startswith(("kanos-selftest", "kanosselftest")):
             continue  # self-checks temporary containers
         try:
             ports, _d = _container_ports(api, cont["Id"])
@@ -217,7 +219,7 @@ def sync_ports(project=None):
             num = p.split("/")[0]
             if p in allowed or num in allowed:
                 continue
-            code, o, e = core.run(["ufw", "allow", p, "comment", "LapiOS: %s" % tag], timeout=30)
+            code, o, e = core.run(["ufw", "allow", p, "comment", "KanOS: %s" % tag], timeout=30)
             if code == 0:
                 allowed.add(p)
                 out.append("Firewall: %s opened (%s)" % (p, tag))
@@ -295,10 +297,10 @@ def install():
 @router.post("/api/firewall/enable")
 def enable():
     import os
-    port = os.environ.get("LAPIOS_PORT", "80")
-    # Firewall protection: SSH and LapiOS port always remain open.
-    _ufw(["allow", "%d/tcp" % _ssh_port(), "comment", "SSH (LapiOS)"])
-    _ufw(["allow", "%s/tcp" % port, "comment", "LapiOS"])
+    port = os.environ.get("KANOS_PORT", "80")
+    # Firewall protection: SSH and KanOS port always remain open.
+    _ufw(["allow", "%d/tcp" % _ssh_port(), "comment", "SSH (KanOS)"])
+    _ufw(["allow", "%s/tcp" % port, "comment", "KanOS"])
     _ufw(["--force", "enable"])
     core.events.add("info", "Firewall enabled", "", "security")
     return {"ok": True}

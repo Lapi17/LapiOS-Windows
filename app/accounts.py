@@ -205,7 +205,7 @@ def totp_setup(request: Request):
     with core.config.lock:
         core.users()[me]["totp_pending"] = secret
         core.config.save()
-    issuer = "LapiOS (%s)" % socket.gethostname()
+    issuer = "KanOS (%s)" % socket.gethostname()
     uri = "otpauth://totp/%s:%s?secret=%s&issuer=%s&digits=6&period=30" % (
         urllib.parse.quote(issuer), urllib.parse.quote(me), secret, urllib.parse.quote(issuer))
     return {"secret": secret, "uri": uri}

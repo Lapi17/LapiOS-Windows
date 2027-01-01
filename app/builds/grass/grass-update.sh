@@ -3,7 +3,7 @@
 # --build: during image build (exits on error); otherwise on startup (continues existing version on error).
 # Unpacking the package (dpkg-deb -x): it installs its dependencies from the Dockerfile, so no need for the dpkg database.
 MANIFEST=https://files.grass.io/file/grass-extension-upgrades/desktop-installer-latest.json
-VERFILE=/usr/lib/grass-desktop/.lapios-version
+VERFILE=/usr/lib/grass-desktop/.kanos-version
 MODE=${1:-}
 TMP=
 fail() { echo "Grass update: $*"; [ -n "$TMP" ] && rm -rf "$TMP"; [ "$MODE" = "--build" ] && exit 1; exit 0; }

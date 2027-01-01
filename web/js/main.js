@@ -1,4 +1,4 @@
-/* LapiOS – startup, login (2FA), navigation, quick search */
+/* KanOS – startup, login (2FA), navigation, quick search */
 'use strict';
 
 /* [page, caption, icon, only administrator] */
@@ -18,7 +18,7 @@ const NAV = [
   ['system', 'System', 'cog', true],
   ['settings', 'Settings', 'sliders', false],
 ];
-const LOGO_SVG = '<svg class="lapi-logo" viewBox="0 0 48 48" aria-hidden="true"><polygon class="lg-f" style="--o:1;--d:0.0s" points="24,3 42.2,13.5 34,18.25 24,12.5"/><polygon class="lg-f" style="--o:0.8;--d:0.22s" points="42.2,13.5 42.2,34.5 34,29.75 34,18.25"/><polygon class="lg-f" style="--o:0.55;--d:0.44s" points="42.2,34.5 24,45 24,35.5 34,29.75"/><polygon class="lg-f" style="--o:0.42;--d:0.66s" points="24,45 5.8,34.5 14,29.75 24,35.5"/><polygon class="lg-f" style="--o:0.62;--d:0.88s" points="5.8,34.5 5.8,13.5 14,18.25 14,29.75"/><polygon class="lg-f" style="--o:0.9;--d:1.1s" points="5.8,13.5 24,3 24,12.5 14,18.25"/><polygon class="lg-table" points="24,12.5 34,18.25 34,29.75 24,35.5 14,29.75 14,18.25"/><path class="lg-l" pathLength="100" d="M20.5 17.8v12.4h8"/><path class="lg-star" d="M37.5 3.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/></svg>';
+const LOGO_SVG = '<svg class="kan-logo" viewBox="0 0 48 48" aria-hidden="true"><polygon class="lg-f" style="--o:1;--d:0.0s" points="24,3 42.2,13.5 34,18.25 24,12.5"/><polygon class="lg-f" style="--o:0.8;--d:0.22s" points="42.2,13.5 42.2,34.5 34,29.75 34,18.25"/><polygon class="lg-f" style="--o:0.55;--d:0.44s" points="42.2,34.5 24,45 24,35.5 34,29.75"/><polygon class="lg-f" style="--o:0.42;--d:0.66s" points="24,45 5.8,34.5 14,29.75 24,35.5"/><polygon class="lg-f" style="--o:0.62;--d:0.88s" points="5.8,34.5 5.8,13.5 14,18.25 14,29.75"/><polygon class="lg-f" style="--o:0.9;--d:1.1s" points="5.8,13.5 24,3 24,12.5 14,18.25"/><polygon class="lg-table" points="24,12.5 34,18.25 34,29.75 24,35.5 14,29.75 14,18.25"/><path class="lg-l" pathLength="100" d="M20 17.8v12.4M28.6 17.8l-8.2 7.4M22.9 23l5.9 7.2"/><path class="lg-star" d="M37.5 3.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/></svg>';
 
 /* Pages built on Linux tools (disks, Samba, systemd); the Windows edition leaves them out */
 const LINUX_ONLY_PAGES = ['storage', 'services'];
@@ -88,7 +88,7 @@ const Router = {
     el.appendChild(inner);
     el.scrollTop = 0;
     $('#page-title').innerHTML = `${icon(page.icon)} ${esc(page.title)}`;
-    document.title = `${page.title} · ${(State.info && State.info.hostname) || 'LapiOS'}`;
+    document.title = `${page.title} · ${(State.info && State.info.hostname) || 'KanOS'}`;
     $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === name));
     document.body.classList.remove('nav-open');
     Promise.resolve()
@@ -140,7 +140,7 @@ const App = {
     App.applyTheme(st.accent, st.wallpaper);
     $('#side-host').textContent = st.hostname;
     App.applyBrand(st);
-    $('#side-ver').textContent = `LapiOS v${st.version}`;
+    $('#side-ver').textContent = `KanOS v${st.version}`;
     if (!st.setup) return App.showAuth('setup', st);
     if (!st.user) return App.showAuth('login', st);
     App.start();
@@ -153,7 +153,7 @@ const App = {
   },
 
   /* Own name and logo (Settings > Appearance) in the top left corner and on the login page */
-  brandName(s) { return (s && s.brand_name) || 'LapiOS'; },
+  brandName(s) { return (s && s.brand_name) || 'KanOS'; },
   brandLogo(s) {
     return s && s.brand_logo ? `<img src="/api/settings/logo?v=${encodeURIComponent(s.brand_logo)}" alt="">` : LOGO_SVG;
   },
@@ -161,6 +161,22 @@ const App = {
     const n = $('#side-name'), l = $('#side-logo');
     if (n) n.textContent = App.brandName(s);
     if (l) l.innerHTML = App.brandLogo(s);
+    App.applyIcon(s);
+  },
+
+  /* The browser tab (and the home screen of phones) shows the same logo. The <link> elements are replaced,
+     because some browsers keep the old picture when only the address changes. */
+  applyIcon(s) {
+    const own = s && s.brand_logo ? `/api/settings/logo?v=${encodeURIComponent(s.brand_logo)}` : '';
+    ['icon', 'apple-touch-icon'].forEach(rel => {
+      const old = $(`link[rel="${rel}"]`);
+      if (old && old.getAttribute('href') === (own || 'icon.svg')) return;
+      const l = document.createElement('link');
+      l.rel = rel;
+      if (!own && rel === 'icon') l.type = 'image/svg+xml';
+      l.href = own || 'icon.svg';
+      if (old) old.replaceWith(l); else document.head.appendChild(l);
+    });
   },
 
   applyTheme(accent, wallpaper) {
@@ -189,9 +205,10 @@ const App = {
     const box = $('#auth');
     box.hidden = false;
     const setup = mode === 'setup';
+    document.title = App.brandName(st);
     box.innerHTML = `<form class="card auth-card" autocomplete="on">
       <div class="logo"><div class="logo-mark">${App.brandLogo(st)}</div>${esc(App.brandName(st))}</div>
-      <h2>${setup ? 'Welcome to LapiOS!' : 'Login'}</h2>
+      <h2>${setup ? 'Welcome to KanOS!' : 'Login'}</h2>
       <p>${setup ? 'Create administrator account to begin.' : esc(st.hostname || '')}</p>
       <div data-cred>
         <div class="field"><label>Username</label><input class="input" name="username" autocomplete="username" required></div>

@@ -37,7 +37,7 @@ def _slug(name):
 
 
 def prefix(b):
-    return "lapios-%s-" % _slug(b["name"])
+    return "kanos-%s-" % _slug(b["name"])
 
 
 def archives(b):
@@ -45,7 +45,7 @@ def archives(b):
     dest = b.get("dest")
     if not dest or not os.path.isdir(dest):
         return out
-    pre = prefix(b)
+    pre = tuple(prefix(b).replace("kanos", n, 1) for n in ("kanos",) + core.OLD_NAMES)
     for n in os.listdir(dest):
         if n.startswith(pre) and n.endswith(".tar.gz"):
             p = os.path.join(dest, n)
@@ -54,7 +54,7 @@ def archives(b):
             except OSError:
                 continue
             out.append({"name": n, "path": p, "size": st.st_size, "mtime": st.st_mtime})
-    out.sort(key=lambda a: a["name"], reverse=True)
+    out.sort(key=lambda a: a["name"][a["name"].index("-"):], reverse=True)  # by date, whatever name it starts with
     return out
 
 
@@ -78,7 +78,7 @@ def _clean(data, existing=None):
     if not NAME_RE.match(name):
         core.fail("Name 1-40 characters (letter, number, space, . _ -).")
     sources = [_norm(s) for s in data.get("sources", b.get("sources", [])) if str(s).strip()]
-    include = bool(data.get("include_lapios", b.get("include_lapios", True)))
+    include = bool(data.get("include_kanos", b.get("include_kanos", True)))
     if not sources and not include:
         core.fail("Specify at least one folder to save.")
     for s in sources:
@@ -105,7 +105,7 @@ def _clean(data, existing=None):
     if not 0 <= weekday <= 6 or not 1 <= keep <= 365:
         core.fail("Invalid day or retention number (1-365).")
     b.update(name=name, sources=sources, dest=dest, schedule=schedule, time=at, weekday=weekday, keep=keep,
-             stop_apps=bool(data.get("stop_apps", b.get("stop_apps", False))), include_lapios=include)
+             stop_apps=bool(data.get("stop_apps", b.get("stop_apps", False))), include_kanos=include)
     return b
 
 
@@ -122,9 +122,9 @@ def backups_list():
 
 
 def _confirm_sensitive(request, b):
-    """A backup that packs LapiOS's own data or secret files into a readable archive needs password confirmation."""
+    """A backup that packs KanOS's own data or secret files into a readable archive needs password confirmation."""
     import files
-    if b.get("include_lapios") or any(files.is_secret_path(s) or any(files.is_secret_path(x) for x in (files.WIN_SECRET_DIRS if core.IS_WINDOWS else files.SECRET_DIRS)
+    if b.get("include_kanos") or any(files.is_secret_path(s) or any(files.is_secret_path(x) for x in (files.WIN_SECRET_DIRS if core.IS_WINDOWS else files.SECRET_DIRS)
                                                                      if os.path.normcase(x).startswith(os.path.normcase(s).rstrip(os.sep) + os.sep))
                                       for s in b["sources"]):
         core.require_elevated(request)
@@ -146,7 +146,7 @@ def backups_create(request: Request, data: dict = Body(...)):
 def backups_update(request: Request, bid: str, data: dict = Body(...)):
     b = _find(bid)
     new = _clean(data, b)
-    if new.get("include_lapios") != b.get("include_lapios") or new["sources"] != b.get("sources"):
+    if new.get("include_kanos") != b.get("include_kanos") or new["sources"] != b.get("sources"):
         _confirm_sensitive(request, new)
     with core.config.lock:
         b.update(new)
@@ -186,7 +186,7 @@ def _find_archive(path):
 def backups_download(request: Request, archive: str):
     import files
     b, _a = _find_archive(archive)
-    if b.get("include_lapios"):
+    if b.get("include_kanos"):
         core.require_elevated(request)  # contains accounts, sessions and keys
     return files.serve_file(request, archive, True)
 
@@ -294,8 +294,21 @@ def _extract(tf, target, original):
                     and ".." not in m.name.replace("\\", "/").split("/")]
             tf.extractall(where, members=safe, numeric_owner=True)
 
+    # Archives made before the project was renamed: its own data belongs to the present data folder
+    here = _arcname(core.DATA_DIR)
+    old_dirs = [here[:-len("kanos")] + n for n in core.OLD_NAMES] if original and here.lower().endswith("/kanos") else []
+
+    def moved(name):
+        for o in old_dirs:
+            if name.lower() == o.lower() or name.lower().startswith(o.lower() + "/"):
+                return here + name[len(o):]
+        return name
+
     drives, rest = {}, []
     for m in tf.getmembers():
+        m.name = moved(m.name)
+        if m.islnk():
+            m.linkname = moved(m.linkname)
         hit = DRIVE_RE.match(m.name) if original and core.IS_WINDOWS else None
         if not hit:
             rest.append(m)
@@ -314,12 +327,13 @@ def _extract(tf, target, original):
 
 def _walk_files(src, excludes):
     """(full path, relative name) pairs, excluding excluded directories; does not follow symbolic links."""
+    import files
     if not os.path.isdir(src) or core.is_link(src):
         yield src
         return
     for root, dirs, fnames in core.walk(src):
         dirs[:] = [d for d in dirs if not any(os.path.join(root, d) == e or os.path.join(root, d).startswith(e + os.sep)
-                                              for e in excludes) and d != ".lapios-trash"]
+                                              for e in excludes) and d not in files.TRASH_NAMES]
         yield root
         for f in fnames:
             yield os.path.join(root, f)
@@ -330,7 +344,7 @@ def run_backup(b, job):
     dest = b["dest"]
     os.makedirs(dest, exist_ok=True)
     sources = list(b["sources"])
-    if b.get("include_lapios"):
+    if b.get("include_kanos"):
         sources.append(core.DATA_DIR)
     excludes = [os.path.normpath(dest), os.path.normpath(os.path.join(core.DATA_DIR, "trash")),
                 os.path.normpath(os.path.join(core.DATA_DIR, "docker-cli"))]  # Windows: copied Docker programs

@@ -1,4 +1,4 @@
-/* LapiOS – System Monitor: graphs, processes, sensors */
+/* KanOS – System Monitor: graphs, processes, sensors */
 'use strict';
 
 Pages.monitor = {
